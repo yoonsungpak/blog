@@ -1,9 +1,11 @@
 package ng.yoonsu.blog.board.domain;
 
 import jakarta.persistence.*;
-import ng.yoonsu.blog.board.domain.Category;
+import ng.yoonsu.blog.user.domain.User;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.OnDelete;
+import org.hibernate.annotations.OnDeleteAction;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
@@ -41,11 +43,18 @@ public class Board {
     private long displayOrder;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "category_id")
+    @JoinColumn(name = "category_id", foreignKey = @ForeignKey(name = "fk_boards_category"))
+    @OnDelete(action = OnDeleteAction.SET_NULL)
     private Category category;
 
     @Column(name = "created_by", updatable = false)
     private String createdBy;
+
+    // The stored creator ID remains available after the user is deleted.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "created_by", insertable = false, updatable = false,
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    private User creator;
 
     @CreatedDate
     @Column(name = "created_at", updatable = false)
