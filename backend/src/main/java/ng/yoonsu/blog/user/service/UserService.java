@@ -52,6 +52,12 @@ public class UserService {
                 .isPresent();
     }
 
+    public boolean isWriter(String userId) {
+        return userRepository.findByIdAndDeletedAtIsNull(userId)
+                .filter(user -> user.getRole() == Role.WRITER || user.getRole() == Role.ADMIN)
+                .isPresent();
+    }
+
     @Transactional
     public UpdateUserResponseDto update(
             String userId,

@@ -1,0 +1,38 @@
+package ng.yoonsu.blog.post.controller;
+
+import jakarta.validation.Valid;
+import ng.yoonsu.blog.auth.security.AuthenticatedUser;
+import ng.yoonsu.blog.common.response.ApiResponse;
+import ng.yoonsu.blog.common.security.annotation.WriterOnly;
+import ng.yoonsu.blog.post.dto.create.CreatePostRequestDto;
+import ng.yoonsu.blog.post.service.PostService;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/posts")
+public class PostController {
+
+    private final PostService postService;
+
+    public PostController(PostService postService) {
+        this.postService = postService;
+    }
+
+    @PostMapping({ "/", ""})
+    @ResponseStatus(HttpStatus.CREATED)
+    @WriterOnly
+    @PreAuthorize("isAuthenticated()")
+    public ApiResponse<Void> create(
+            @Valid @RequestBody
+            CreatePostRequestDto request,
+
+            @AuthenticationPrincipal
+            AuthenticatedUser authenticatedUser
+    ) {
+        postService.create(request, authenticatedUser);
+        return ApiResponse.ok("POST_CREATED");
+    }
+}

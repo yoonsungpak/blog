@@ -1,0 +1,183 @@
+package ng.yoonsu.blog;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import java.time.Instant;
+import ng.yoonsu.blog.board.domain.Board;
+import ng.yoonsu.blog.board.repository.BoardRepository;
+import ng.yoonsu.blog.post.domain.Post;
+import ng.yoonsu.blog.post.repository.PostRepository;
+import ng.yoonsu.blog.user.domain.Role;
+import ng.yoonsu.blog.user.domain.User;
+import ng.yoonsu.blog.user.repository.UserRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.WebApplicationContext;
+
+import static ng.yoonsu.blog.ApiIntegrationTestSupport.loggedInAs;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:sqlite::memory:",
+        "spring.datasource.hikari.maximum-pool-size=1",
+        "spring.jpa.hibernate.ddl-auto=create-drop"
+})
+@Transactional
+class PostIntegrationTests {
+
+    @Autowired
+    private WebApplicationContext context;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private BoardRepository boardRepository;
+
+    @Autowired
+    private PostRepository postRepository;
+
+    @PersistenceContext
+    private EntityManager entityManager;
+
+    private MockMvc mvc;
+    private Board board;
+
+    @BeforeEach
+    void setUp() {
+        mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        board = boardRepository.save(new Board("게시판", "posts-test", "admin", true));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = {"WRITER", "ADMIN"})
+    void writerAndAdminCanCreatePost(Role role) throws Exception {
+        var author = saveUser(role);
+
+        mvc.perform(createPost("제목", "본문", board.getId().toString()).with(loggedInAs(author.getId())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value("POST_CREATED"));
+
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(postRepository.findAll()).singleElement().satisfies(post -> {
+            assertThat(post.getId()).isNotNull();
+            assertThat(post.getAuthor().getId()).isEqualTo(author.getId());
+            assertThat(post.getBoard().getId()).isEqualTo(board.getId());
+            assertThat(post.getTitle()).isEqualTo("제목");
+            assertThat(post.getContent()).isEqualTo("본문");
+            assertThat(post.getCreatedAt()).isNotNull();
+            assertThat(post.getUpdatedAt()).isNotNull();
+            assertThat(post.getDeletedAt()).isNull();
+        });
+    }
+
+    @Test
+    void anonymousRequestRequiresAuthentication() throws Exception {
+        mvc.perform(createPost("제목", "본문", board.getId().toString()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+
+        assertThat(postRepository.count()).isZero();
+    }
+
+    @Test
+    void visitorCannotCreatePost() throws Exception {
+        var visitor = saveUser(Role.VISITOR);
+
+        mvc.perform(createPost("제목", "본문", board.getId().toString()).with(loggedInAs(visitor.getId())))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+
+        assertThat(postRepository.count()).isZero();
+    }
+
+    @Test
+    void deletedWriterCannotCreatePost() throws Exception {
+        var writer = saveUser(Role.WRITER);
+        writer.setDeletedAt(Instant.now());
+        userRepository.save(writer);
+
+        mvc.perform(createPost("제목", "본문", board.getId().toString()).with(loggedInAs(writer.getId())))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+
+        assertThat(postRepository.count()).isZero();
+    }
+
+    @Test
+    void writerCannotCreateBoard() throws Exception {
+        var writer = saveUser(Role.WRITER);
+
+        mvc.perform(post("/api/boards").with(loggedInAs(writer.getId()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"새 게시판","url":"writer-board"}
+                                """))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+
+        assertThat(boardRepository.count()).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"' ',본문,board", "제목,' ',board", "제목,본문,' '"})
+    void blankRequiredFieldIsRejected(String title, String content, String boardId) throws Exception {
+        var writer = saveUser(Role.WRITER);
+        var rawBoardId = "board".equals(boardId) ? board.getId().toString() : boardId;
+
+        mvc.perform(createPost(title, content, rawBoardId).with(loggedInAs(writer.getId())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+
+        assertThat(postRepository.count()).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"not-a-number", "-1"})
+    void invalidOrMissingBoardIsRejected(String boardId) throws Exception {
+        var writer = saveUser(Role.WRITER);
+
+        mvc.perform(createPost("제목", "본문", boardId).with(loggedInAs(writer.getId())))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("BOARD_NOT_FOUND"));
+
+        assertThat(postRepository.count()).isZero();
+    }
+
+    @Test
+    void postCanBePersistedWithoutAuthor() {
+        var saved = postRepository.saveAndFlush(new Post(null, board, "제목", "본문"));
+
+        assertThat(saved.getId()).isNotNull();
+        entityManager.clear();
+        assertThat(postRepository.findById(saved.getId()).orElseThrow().getAuthor()).isNull();
+    }
+
+    private User saveUser(Role role) {
+        var user = new User(role.name(), "test-hash");
+        user.setRole(role);
+        return userRepository.save(user);
+    }
+
+    private static MockHttpServletRequestBuilder createPost(String title, String content, String boardId) {
+        return post("/api/posts").contentType(MediaType.APPLICATION_JSON).content("""
+                {"title":"%s","content":"%s","board_id":"%s"}
+                """.formatted(title, content, boardId));
+    }
+}
