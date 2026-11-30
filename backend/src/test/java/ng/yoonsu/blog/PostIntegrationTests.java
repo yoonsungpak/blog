@@ -32,6 +32,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -66,6 +67,74 @@ class PostIntegrationTests {
     void setUp() {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         board = boardRepository.save(new Board("게시판", "posts-test", "admin", true));
+    }
+
+    @Test
+    void authorCanUpdateContentAndMovePostToPublicBoard() throws Exception {
+        var author = saveUser(Role.WRITER);
+        var target = boardRepository.save(new Board("공개 게시판", "target-board", "admin", true));
+        var post = postRepository.saveAndFlush(new Post(author, board, "원래 제목", "원래 본문"));
+        entityManager.clear();
+
+        mvc.perform(patch("/api/posts/{id}", post.getId()).with(loggedInAs(author.getId()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"board_id":"%d","title":"수정 제목","content":"<p>수정 본문</p><script>삭제</script>"}
+                                """.formatted(target.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("POST_UPDATED"));
+
+        entityManager.flush();
+        entityManager.clear();
+        var updated = postRepository.findById(post.getId()).orElseThrow();
+        assertThat(updated.getBoard().getId()).isEqualTo(target.getId());
+        assertThat(updated.getAuthor().getId()).isEqualTo(author.getId());
+        assertThat(updated.getTitle()).isEqualTo("수정 제목");
+        assertThat(updated.getContent()).isEqualTo("<p>수정 본문</p>");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void adminCanUpdatePostsRegardlessOfAuthor(boolean hasAuthor) throws Exception {
+        var admin = saveUser(Role.ADMIN);
+        var author = hasAuthor ? saveUser(Role.WRITER) : null;
+        var privateBoard = boardRepository.save(new Board("비공개 게시판", "private-update", "admin", false));
+        var post = postRepository.saveAndFlush(new Post(author, privateBoard, "원래 제목", "원래 본문"));
+        entityManager.clear();
+
+        mvc.perform(patch("/api/posts/{id}", post.getId()).with(loggedInAs(admin.getId()))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"관리자가 수정한 제목\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("POST_UPDATED"));
+
+        entityManager.flush();
+        entityManager.clear();
+        var updated = postRepository.findById(post.getId()).orElseThrow();
+        assertThat(updated.getTitle()).isEqualTo("관리자가 수정한 제목");
+        assertThat(updated.getContent()).isEqualTo("원래 본문");
+        assertThat(updated.getBoard().getId()).isEqualTo(privateBoard.getId());
+    }
+
+    @Test
+    void writerCannotUpdateAnotherAuthorsPostOrMoveOwnPostToPrivateBoard() throws Exception {
+        var writer = saveUser(Role.WRITER);
+        var other = saveUser(Role.ADMIN);
+        var privateBoard = boardRepository.save(new Board("비공개 게시판", "private-destination", "admin", false));
+        var ownPost = postRepository.save(new Post(writer, board, "본인 글", "본문"));
+        var otherPost = postRepository.saveAndFlush(new Post(other, board, "다른 글", "본문"));
+        entityManager.clear();
+
+        mvc.perform(patch("/api/posts/{id}", otherPost.getId()).with(loggedInAs(writer.getId()))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"수정 시도\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        mvc.perform(patch("/api/posts/{id}", ownPost.getId()).with(loggedInAs(writer.getId()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"board_id\":\"%d\"}".formatted(privateBoard.getId())))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        assertThat(postRepository.findById(otherPost.getId()).orElseThrow().getTitle()).isEqualTo("다른 글");
+        assertThat(postRepository.findById(ownPost.getId()).orElseThrow().getBoard().getId()).isEqualTo(board.getId());
     }
 
     @ParameterizedTest

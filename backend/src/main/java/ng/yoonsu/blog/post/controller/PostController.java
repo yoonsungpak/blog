@@ -7,6 +7,7 @@ import ng.yoonsu.blog.common.security.annotation.WriterOnly;
 import ng.yoonsu.blog.post.dto.create.CreatePostRequestDto;
 import ng.yoonsu.blog.post.dto.get.GetPostListRequestDto;
 import ng.yoonsu.blog.post.dto.get.GetPostListResponseDto;
+import ng.yoonsu.blog.post.dto.update.UpdatePostRequestDto;
 import ng.yoonsu.blog.post.service.PostService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -23,13 +24,6 @@ public class PostController {
         this.postService = postService;
     }
 
-    @GetMapping({ "/", "" })
-    @ResponseStatus(HttpStatus.OK)
-    public ApiResponse<GetPostListResponseDto> getPostList(
-            @Valid @ModelAttribute GetPostListRequestDto request) {
-        return ApiResponse.ok("SUCCESS", postService.getPostList(request));
-    }
-
     @PostMapping({"/", ""})
     @ResponseStatus(HttpStatus.CREATED)
     @WriterOnly
@@ -43,6 +37,31 @@ public class PostController {
     ) {
         postService.create(request, authenticatedUser);
         return ApiResponse.ok("POST_CREATED");
+    }
+
+    @GetMapping({ "/", "" })
+    @ResponseStatus(HttpStatus.OK)
+    public ApiResponse<GetPostListResponseDto> getPostList(
+            @Valid @ModelAttribute GetPostListRequestDto request) {
+        return ApiResponse.ok("SUCCESS", postService.getPostList(request));
+    }
+
+    @PatchMapping("/{postId}")
+    @ResponseStatus(HttpStatus.OK)
+    @WriterOnly
+    @PreAuthorize("isAuthenticated()")
+    public ApiResponse<Void> update(
+            @Valid @RequestBody
+            UpdatePostRequestDto request,
+
+            @PathVariable(name = "postId")
+            String postId,
+
+            @AuthenticationPrincipal
+            AuthenticatedUser authenticatedUser
+    ) {
+        postService.update(postId, request, authenticatedUser);
+        return ApiResponse.ok("POST_UPDATED");
     }
 
     @DeleteMapping("/{postId}")

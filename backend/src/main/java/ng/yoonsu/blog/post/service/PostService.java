@@ -16,6 +16,7 @@ import ng.yoonsu.blog.post.dto.create.CreatePostRequestDto;
 import ng.yoonsu.blog.post.dto.get.GetPostListRequestDto;
 import ng.yoonsu.blog.post.dto.get.GetPostListResponseDto;
 import ng.yoonsu.blog.post.dto.get.GetPostListResponseDto.PostSummary;
+import ng.yoonsu.blog.post.dto.update.UpdatePostRequestDto;
 import ng.yoonsu.blog.post.exception.PostErrorCode;
 import ng.yoonsu.blog.post.repository.PostRepository;
 import ng.yoonsu.blog.user.domain.Role;
@@ -111,13 +112,16 @@ public class PostService {
         var board = boardRepository.findById(boardId)
                 .orElseThrow(() -> new BusinessException(BoardErrorCode.BOARD_NOT_FOUND));
 
-        var content = CONTENT_POLICY.sanitize(request.content());
-        if (content.isBlank()) {
+        Post post = new Post(user, board, request.title(), sanitizePostContent(request.content()));
+        postRepository.save(post);
+    }
+
+    private static String sanitizePostContent(String content) {
+        var sanitized = CONTENT_POLICY.sanitize(content);
+        if (sanitized.isBlank()) {
             throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
         }
-
-        Post post = new Post(user, board, request.title(), content);
-        postRepository.save(post);
+        return sanitized;
     }
 
     public GetPostListResponseDto getPostList(GetPostListRequestDto request) {
@@ -139,6 +143,64 @@ public class PostService {
                     post.getId(), post.getTitle(), post.getContent(), post.getCreatedAt(), board.getUrl(), board.getName());
         });
         return new GetPostListResponseDto(summaries.getContent(), summaries.hasNext());
+    }
+
+    @Transactional
+    public void update(String rawPostId, UpdatePostRequestDto request, AuthenticatedUser authenticatedUser) {
+        String rawBoardId = request.boardId();
+        String title = request.title();
+        String content = request.content();
+
+        long postId;
+        try {
+            postId = Long.parseLong(rawPostId);
+        } catch (NumberFormatException e) {
+            throw new BusinessException(PostErrorCode.POST_NOT_FOUND);
+        }
+
+        var post = postRepository.findByIdAndDeletedAtIsNull(postId)
+                .orElseThrow(() -> new BusinessException(PostErrorCode.POST_NOT_FOUND));
+        var requestUser = userRepository.findByIdAndDeletedAtIsNull(authenticatedUser.userId())
+                .orElseThrow(() -> new BusinessException(UserErrorCode.INVALID_USER));
+
+        boolean admin = requestUser.getRole() == Role.ADMIN;
+        if (!admin) {
+            var author = post.getAuthor();
+            if (requestUser.getRole() != Role.WRITER || author == null ||
+                    !requestUser.getId().equals(author.getId()) || !post.getBoard().getPublic()) {
+                throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
+            }
+        }
+
+        if ((rawBoardId == null && title == null && content == null) || (title != null && title.isBlank())) {
+            throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+        }
+        var sanitized = content == null ? null : sanitizePostContent(content);
+
+        if (rawBoardId != null) {
+            long boardId;
+            try {
+                boardId = Long.parseLong(rawBoardId);
+            } catch (NumberFormatException e) {
+                throw new BusinessException(BoardErrorCode.BOARD_NOT_FOUND);
+            }
+
+            var board = boardRepository.findById(boardId)
+                    .orElseThrow(() -> new BusinessException(BoardErrorCode.BOARD_NOT_FOUND));
+
+            if (!board.getPublic() && !admin)
+                throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
+
+            post.setBoard(board);
+        }
+
+        if (title != null) {
+            post.setTitle(title);
+        }
+
+        if (sanitized != null) {
+            post.setContent(sanitized);
+        }
     }
 
     @Transactional
