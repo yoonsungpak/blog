@@ -35,6 +35,64 @@
     font-weight: 650;
 }
 
+.drawerSidebar {
+    margin-bottom: 0;
+}
+
+.drawerToggle {
+    position: fixed;
+    z-index: 10;
+    inset-inline-end: 1rem;
+    bottom: calc(1rem + env(safe-area-inset-bottom));
+    display: inline-flex;
+    align-items: center;
+    gap: .625rem;
+    min-height: 2.75rem;
+    padding: .5rem .875rem;
+    border: 1px solid #dce4db;
+    border-radius: .75rem;
+    background: var(--paper);
+    color: var(--accent);
+    font-weight: 650;
+    box-shadow: 0 4px 16px #20251e1f;
+}
+
+.drawer {
+    position: fixed;
+    inset: 0 0 0 auto;
+    width: min(19rem, calc(100vw - 2rem));
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: .875rem 0 0 .875rem;
+    background: var(--paper);
+    color: var(--ink);
+    box-shadow: -8px 0 24px #20251e26;
+}
+
+.drawer::backdrop {
+    background: #20251e55;
+}
+
+.drawerContent {
+    min-height: 100%;
+    padding: 1rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .drawer[open] {
+        animation: slide-in .2s ease-out;
+    }
+}
+
+@keyframes slide-in {
+    from { transform: translateX(100%); }
+    to { transform: translateX(0); }
+}
+
 .menuIcon {
     display: grid;
     align-items: center;
@@ -144,7 +202,18 @@
         margin-bottom: 0;
     }
 
-    .boardToggle {
+    .drawerSidebar {
+        position: sticky;
+        top: 1.75rem;
+    }
+
+    .drawerSidebar > .boardMenu {
+        max-height: calc(100dvh - 3.5rem);
+        overflow-y: auto;
+    }
+
+    .boardToggle,
+    .drawerToggle {
         display: none;
     }
 

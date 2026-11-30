@@ -4,6 +4,7 @@ import { cache } from "react";
 import { boards } from "@/lib/board/domain/Boards";
 import { canViewPrivateBoards } from "@/lib/board/repository/BoardRepository";
 import { getDb } from "@/lib/db/getDb";
+import { users } from "@/lib/user/domain/Users";
 import { posts } from "../domain/Posts";
 
 const fields = {
@@ -38,8 +39,9 @@ export const findVisiblePost = cache(async (boardUrl: string, slug: string) => {
     if (!Number.isSafeInteger(id)) return undefined;
 
     const includePrivate = await canViewPrivateBoards();
-    return getDb().select(fields).from(posts)
+    return getDb().select({ ...fields, authorName: users.username }).from(posts)
         .innerJoin(boards, eq(posts.boardId, boards.id))
+        .leftJoin(users, and(eq(posts.authorId, users.id), isNull(users.deletedAt)))
         .where(and(
             eq(posts.id, id),
             eq(boards.url, boardUrl),

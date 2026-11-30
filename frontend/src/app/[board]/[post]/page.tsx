@@ -2,17 +2,39 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import BoardNavigation from "@/components/posts/PostFeed/BoardNavigation";
+import PostReadingProgress from "@/components/posts/PostReadingProgress";
 import { sanitizePostContent } from "@/lib/post/postContent";
 import { findVisiblePost } from "@/lib/post/repository/PostRepository";
 import { getPostEditorUser } from "@/lib/user/service/UserService";
 import styles from "./page.module.css";
 
-const dateFormatter = new Intl.DateTimeFormat("ko-KR", {
+const dateFormatter = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Seoul",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
 });
+
+function formatPostTime(date: Date) {
+    const { year, month, day, hour, minute } = Object.fromEntries(
+        dateFormatter.formatToParts(date).map(({ type, value }) => [type, value]),
+    );
+    const exact = `${year}-${month}-${day} ${hour}:${minute}`;
+    const elapsed = Math.max(0, Date.now() - date.getTime());
+    const seconds = Math.floor(elapsed / 1_000);
+    const minutes = Math.floor(seconds / 60);
+    const hours = Math.floor(minutes / 60);
+    const days = Math.floor(hours / 24);
+    if (elapsed > 365 * 24 * 60 * 60 * 1_000) return { label: exact, exact };
+    if (days > 0) return { label: days === 1 ? "하루 전" : `${days}일 전`, exact };
+    if (hours > 0) return { label: `${hours}시간 전`, exact };
+    if (minutes > 0) return { label: `${minutes}분 전`, exact };
+    return { label: seconds > 0 ? `${seconds}초 전` : "방금 전", exact };
+}
 
 export default function PostPage({ params }: PageProps<"/[board]/[post]">) {
     return (
@@ -32,22 +54,34 @@ async function PostContent({ params }: Pick<PageProps<"/[board]/[post]">, "param
     const { board, post: id } = await params;
     const [post, editorUser] = await Promise.all([findVisiblePost(board, id), getPostEditorUser()]);
     if (!post) notFound();
+    const createdTime = post.createdAt ? formatPostTime(post.createdAt) : null;
 
     return (
-        <article className={styles.article}>
-            {post.createdAt && (
-                <time dateTime={post.createdAt.toISOString()}>{dateFormatter.format(post.createdAt)}</time>
-            )}
-            <div className={`${styles.articleHeading} d-flex flex-wrap align-items-baseline justify-content-between`}>
-                <h1>{post.title}</h1>
-                <div className="d-flex gap-3">
-                    {editorUser && (editorUser.role === "ADMIN" || editorUser.id === post.authorId) && (
-                        <Link href={`/${encodeURIComponent(board)}/${post.id}/edit`}>글 수정</Link>
-                    )}
-                    <Link href={`/${encodeURIComponent(board)}`}>글 목록</Link>
-                </div>
-            </div>
-            <div className={styles.content} dangerouslySetInnerHTML={{ __html: sanitizePostContent(post.content) }} />
-        </article>
+        <div className={styles.layout}>
+            <PostReadingProgress articleId="post-article" className={styles.readingProgress} />
+            <article id="post-article" className={styles.article}>
+                <header className={styles.articleHeading}>
+                    <h1>{post.title}</h1>
+                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <div className={`${styles.metadata} d-flex flex-wrap align-items-center gap-2`}>
+                            <span>작성자 <strong>{post.authorName ?? "탈퇴한 유저"}</strong></span>
+                            {post.createdAt && createdTime && (
+                                <time dateTime={post.createdAt.toISOString()} title={createdTime.exact}>{createdTime.label}</time>
+                            )}
+                        </div>
+                        <div className="d-flex flex-wrap gap-2">
+                            {editorUser && (editorUser.role === "ADMIN" || editorUser.id === post.authorId) && (
+                                <Link className="btn btn-sm btn-outline-dark rounded-3"
+                                    href={`/${encodeURIComponent(board)}/${post.id}/edit`}>글 수정</Link>
+                            )}
+                            <Link className="btn btn-sm btn-outline-secondary rounded-3"
+                                href={`/${encodeURIComponent(board)}`}>글 목록</Link>
+                        </div>
+                    </div>
+                </header>
+                <div className={styles.content} dangerouslySetInnerHTML={{ __html: sanitizePostContent(post.content) }} />
+            </article>
+            <BoardNavigation boardId={post.boardId} drawer />
+        </div>
     );
 }

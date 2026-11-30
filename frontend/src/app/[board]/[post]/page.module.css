@@ -1,22 +1,63 @@
-.article time {
+.metadata {
     font-size: 0.875rem;
-    font-variant-numeric: tabular-nums;
     color: var(--muted);
+}
+
+.metadata time {
+    font-variant-numeric: tabular-nums;
+}
+
+.layout {
+    max-width: 61rem;
+    margin-inline: auto;
+    padding-block: clamp(2.75rem, 8vw, 6rem);
 }
 
 .article {
     max-width: 45rem;
-    padding-block: clamp(2.75rem, 8vw, 6rem);
+    margin-inline: auto;
+    min-width: 0;
+    width: 100%;
+}
+
+.readingProgress {
+    position: fixed;
+    z-index: 20;
+    inset: 0 0 auto;
+    width: 100%;
+    height: 3px;
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--accent);
+    pointer-events: none;
+}
+
+.readingProgress::-webkit-progress-bar {
+    background: transparent;
+}
+
+.readingProgress::-webkit-progress-value {
+    background: var(--accent);
+}
+
+.readingProgress::-moz-progress-bar {
+    background: var(--accent);
+}
+
+@media (min-width: 992px) {
+    .layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 14rem;
+        gap: 2rem;
+        align-items: start;
+    }
 }
 
 .articleHeading {
-    gap: 0.5rem 1rem;
-    margin-block: 0.75rem 1.5rem;
-}
-
-.articleHeading a {
-    flex-shrink: 0;
-    font-size: 0.875rem;
+    display: grid;
+    gap: .75rem;
+    margin-bottom: 1.5rem;
 }
 
 .article h1 {
@@ -26,13 +67,18 @@
     margin: 0;
 }
 
-.article p {
-    line-height: 1.85;
-}
-
 .content {
     overflow-wrap: anywhere;
     white-space: pre-line;
+    line-height: 1.65;
+}
+
+.content p {
+    margin-bottom: .625rem;
+}
+
+.content p:last-child {
+    margin-bottom: 0;
 }
 
 .content img {
