@@ -176,6 +176,23 @@ class PostIntegrationTests {
                         .isEqualTo("<p><strong>본문</strong> <a href=\"https://example.com\">링크</a> FTP</p>"));
     }
 
+    @Test
+    void storesOnlyAllowedTextStylesOnSpans() throws Exception {
+        var writer = saveUser(Role.WRITER);
+        var content = "<p style='color:#123456'><span style='font-size: 20px; color: rgb(40, 83, 60);"
+                + " background-color: #ffff99; position: fixed; font-size: 100px;"
+                + " color: rgb(999, 0, 0); background-image: url(https://example.com/image.png)'"
+                + " onclick='alert(1)'>본문</span></p>";
+
+        mvc.perform(createPost("제목", content, board.getId().toString()).with(loggedInAs(writer.getId())))
+                .andExpect(status().isCreated());
+
+        entityManager.clear();
+        assertThat(postRepository.findAll()).singleElement().satisfies(post ->
+                assertThat(post.getContent()).isEqualTo(
+                        "<p><span style=\"font-size: 20px; color: #28533c; background-color: #ffff99\">본문</span></p>"));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"/images/photo.png", "https://example.com/photo.png"})
     void storesAllowedImageSource(String source) throws Exception {
