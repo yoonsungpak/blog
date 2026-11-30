@@ -2,12 +2,14 @@ import "server-only";
 import { decodeHTML } from "entities";
 import sanitizeHtml from "sanitize-html";
 import { isPostImageSource } from "./imageSource";
+import { postTextStyles } from "./textStyles";
 
 export function sanitizePostContent(content: string) {
     return sanitizeHtml(content, {
         allowedTags: ["p", "br", "h2", "h3", "strong", "em", "b", "i", "ul", "ol", "li",
-            "blockquote", "pre", "code", "a", "img"],
-        allowedAttributes: { a: ["href"], img: ["src", "alt"] },
+            "blockquote", "pre", "code", "a", "img", "span"],
+        allowedAttributes: { a: ["href"], img: ["src", "alt"], span: ["style"] },
+        allowedStyles: { span: Object.fromEntries(Object.entries(postTextStyles).map(([key, pattern]) => [key, [pattern]])) },
         allowedSchemes: ["http", "https"],
         allowedSchemesByTag: { img: ["https"] },
         allowProtocolRelative: false,

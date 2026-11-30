@@ -43,7 +43,52 @@ a:hover {
     outline-offset: -2px;
 }
 
+.post-editor p {
+    margin-bottom: .375rem;
+}
+
+.post-editor p:last-child {
+    margin-bottom: 0;
+}
+
 .post-editor img {
     max-width: 100%;
     height: auto;
+}
+
+.post-editor [data-resize-wrapper] {
+    max-width: 100%;
+    margin-block: .5rem;
+}
+
+.post-editor [data-resize-handle] {
+    z-index: 1;
+    width: .85rem;
+    height: .85rem;
+    border: 2px solid white;
+    border-radius: 50%;
+    background: var(--accent);
+    opacity: 0;
+}
+
+.post-editor [data-resize-wrapper]:hover > [data-resize-handle],
+.post-editor .ProseMirror-selectednode [data-resize-handle],
+.post-editor [data-resize-state="true"] [data-resize-handle] {
+    opacity: 1;
+}
+
+.post-editor :is([data-resize-handle="top-left"], [data-resize-handle="bottom-right"]) {
+    cursor: nwse-resize;
+}
+
+.post-editor :is([data-resize-handle="top-right"], [data-resize-handle="bottom-left"]) {
+    cursor: nesw-resize;
+}
+
+.post-editor-preview [data-resize-handle] {
+    display: none;
+}
+
+.post-editor-preview .ProseMirror-selectednode {
+    outline: none;
 }

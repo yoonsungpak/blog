@@ -25,6 +25,8 @@ async function EditPageContent({ params }: Pick<PageProps<"/[board]/[post]/edit"
     return (
         <EditPostForm
             key={post.id}
+            boards={boards.flatMap(({ id, name, url }) => url ? [{ id, name: name ?? url, url }] : [])}
+            boardId={board.id}
             initialTitle={post.title}
             initialContent={sanitizePostContent(post.content)}
             postHref={`/${encodeURIComponent(board.url)}/${post.id}`}

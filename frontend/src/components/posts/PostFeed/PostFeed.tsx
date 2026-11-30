@@ -14,7 +14,7 @@ export default async function PostFeed({ board }: { board?: Board }) {
     const repository = new BoardRepository();
     const [boards, categories, visiblePosts, editorUser] = await Promise.all([
         repository.findVisible(), repository.findCategories(), findVisiblePosts(board?.id),
-        board ? getPostEditorUser() : undefined,
+        getPostEditorUser(),
     ]);
     const boardLinks = (
         <>
@@ -41,7 +41,12 @@ export default async function PostFeed({ board }: { board?: Board }) {
         <section aria-labelledby="feed-heading">
             <div className="d-flex flex-wrap justify-content-between align-items-baseline gap-2">
                 <h1 id="feed-heading" className={styles.feedTitle}>{board?.name ?? "전체 글"}</h1>
-                {board && editorUser && <Link className="btn btn-sm btn-outline-dark" href={`/${board.id}/write`}>글 작성</Link>}
+                {editorUser && boards.some(({ url }) => url) && (
+                    <Link className="btn btn-sm btn-outline-dark"
+                        href={board?.url ? { pathname: "/write", query: { board: board.url } } : "/write"}>
+                        글 작성
+                    </Link>
+                )}
             </div>
             {visiblePosts.length ? (
                 <div className={board ? styles.boardGrid : styles.postList}>
