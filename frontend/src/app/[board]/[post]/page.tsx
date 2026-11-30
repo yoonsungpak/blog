@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import DeletePostButton from "@/components/posts/DeletePostButton";
 import BoardNavigation from "@/components/posts/PostFeed/BoardNavigation";
 import PostReadingProgress from "@/components/posts/PostReadingProgress";
 import { sanitizePostContent } from "@/lib/post/postContent";
 import { findVisiblePost } from "@/lib/post/repository/PostRepository";
-import { getPostEditorUser } from "@/lib/user/service/UserService";
+import { getCurrentUser } from "@/lib/user/service/UserService";
 import styles from "./page.module.css";
 
 const dateFormatter = new Intl.DateTimeFormat("en-CA", {
@@ -52,9 +53,12 @@ export async function generateMetadata({ params }: PageProps<"/[board]/[post]">)
 
 async function PostContent({ params }: Pick<PageProps<"/[board]/[post]">, "params">) {
     const { board, post: id } = await params;
-    const [post, editorUser] = await Promise.all([findVisiblePost(board, id), getPostEditorUser()]);
+    const [post, viewer] = await Promise.all([findVisiblePost(board, id), getCurrentUser()]);
     if (!post) notFound();
     const createdTime = post.createdAt ? formatPostTime(post.createdAt) : null;
+    const boardHref = `/${encodeURIComponent(board)}`;
+    const isAuthor = viewer !== undefined && viewer.id === post.authorId;
+    const isAdmin = viewer?.role === "ADMIN";
 
     return (
         <div className={styles.layout}>
@@ -70,12 +74,13 @@ async function PostContent({ params }: Pick<PageProps<"/[board]/[post]">, "param
                             )}
                         </div>
                         <div className="d-flex flex-wrap gap-2">
-                            {editorUser && (editorUser.role === "ADMIN" || editorUser.id === post.authorId) && (
+                            {(isAdmin || (isAuthor && viewer?.role === "WRITER")) && (
                                 <Link className="btn btn-sm btn-outline-dark rounded-3"
                                     href={`/${encodeURIComponent(board)}/${post.id}/edit`}>글 수정</Link>
                             )}
+                            {(isAdmin || isAuthor) && <DeletePostButton postId={post.id} boardHref={boardHref} />}
                             <Link className="btn btn-sm btn-outline-secondary rounded-3"
-                                href={`/${encodeURIComponent(board)}`}>글 목록</Link>
+                                href={boardHref}>글 목록</Link>
                         </div>
                     </div>
                 </header>
