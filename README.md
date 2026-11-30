@@ -1,13 +1,14 @@
 # Blog
 
-Spring Boot와 Next.js로 구성한 개인 블로그입니다. 회원과 역할 변경은 Spring Data JPA로 SQLite에 저장하고, Next.js는 Drizzle로 같은 DB를 읽기 전용으로 조회합니다. 로그인 세션은 Redis에 저장합니다.
+Spring Boot와 Next.js로 구성한 개인 블로그입니다. Spring Data JPA는 회원, 게시판, 게시글, 첨부파일 정보를 SQLite에 저장합니다. Next.js는 Drizzle로 같은 DB를 읽기 전용으로 조회하고, 로그인 세션은 Redis에 저장합니다.
 
 ## 구현 현황
 
-- 홈, 게시판, 글 상세 화면은 샘플 데이터를 표시합니다.
-- 회원가입, 로그인, 로그아웃이 동작합니다. 내비바는 서버에서 Redis 세션을 읽어 사용자 이름과 관리자 링크를 표시합니다.
-- 관리자 화면(`/admin`)에서 사용자 목록을 보고 역할을 변경할 수 있습니다. 관리자 권한이 없으면 404 화면이 표시됩니다.
-- 게시글·게시판 관리와 검색은 아직 구현 전입니다.
+- 홈에서 공개 게시글을 볼 수 있고, 게시판별 목록과 글 상세 화면에서 저장된 게시글을 조회할 수 있습니다.
+- 작성자와 관리자는 `/write`에서 글을 작성할 수 있습니다. 글 수정 화면에서는 제목과 본문을 수정하고 게시판을 옮길 수 있습니다. 수정·삭제 권한은 서버에서 확인합니다.
+- 작성·수정 화면에서 이미지와 일반 첨부파일을 여러 개 추가할 수 있습니다. 이미지는 본문에 표시되고, 일반 파일은 다운로드 링크로 삽입됩니다.
+- 회원가입, 로그인, 로그아웃을 지원하며 마이페이지(`/mypage`)에서 닉네임과 비밀번호를 변경할 수 있습니다.
+- 관리자 화면(`/admin`)에서 사용자 역할과 비밀번호를 변경할 수 있습니다. 게시판과 카테고리를 생성·수정·삭제하고 표시 순서를 바꿀 수 있습니다.
 
 ## 로컬 실행
 
@@ -30,6 +31,15 @@ cd backend
 SPRING_PROFILES_ACTIVE=dev SPRING_DATASOURCE_URL=jdbc:sqlite:../database.db bash gradlew bootRun
 ```
 
+Windows PowerShell에서는 아래 명령을 사용합니다.
+
+```powershell
+cd backend
+$env:SPRING_PROFILES_ACTIVE = "dev"
+$env:SPRING_DATASOURCE_URL = "jdbc:sqlite:../database.db"
+.\gradlew.bat bootRun
+```
+
 **프런트엔드**
 
 ```sh
@@ -41,6 +51,12 @@ npm run dev
 브라우저에서 [localhost:3000](http://localhost:3000)을 엽니다. Next.js는 `/api/*` 요청을 `localhost:3001`로 전달합니다. [`/api/health`](http://localhost:3000/api/health)에서 백엔드 연결을 확인할 수 있습니다.
 
 프런트의 기본 SQLite 경로는 `frontend` 기준 `../database.db`입니다. 다른 파일을 쓰려면 프런트에 `SQLITE_DB_PATH`를 지정하고 백엔드의 JDBC URL도 같은 파일로 맞춥니다. 프런트의 기본 Redis 주소는 `redis://127.0.0.1:6379`이며 `REDIS_URL`로 변경할 수 있습니다. 두 서버는 같은 Redis와 세션 네임스페이스 `blog:session`을 사용해야 합니다.
+
+## 첨부파일
+
+- `POST /api/attachments`는 파일 하나를 `multipart/form-data`로 받습니다. `file`에 파일을 담고 `isImage`로 이미지와 일반 파일을 구분합니다. 여러 개를 선택하면 프런트에서 파일별로 업로드하며, 최대 크기는 파일당 50 MiB입니다.
+- 업로드한 파일은 `GET /api/attachments/{id}`로 조회합니다. 게시글에 첨부한 파일의 접근 권한은 게시판 공개 여부와 사용자 권한에 따라 결정됩니다.
+- 파일은 백엔드 실행 디렉터리의 `uploads/`에 저장됩니다. 위 실행 예시에서는 `backend/uploads/`이며, Spring 설정의 `blog.attachments.storage-directory` 속성으로 변경할 수 있습니다.
 
 ## 로컬 관리자 계정
 
