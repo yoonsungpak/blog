@@ -4,7 +4,7 @@ import { useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useLayoutEffect, useRef, useState } from "react";
+import { type SubmitEvent, useLayoutEffect, useRef, useState } from "react";
 import PostBoardSelect, { type PostBoardOption } from "@/components/posts/PostBoardSelect";
 import PostEditorField from "@/components/posts/PostEditorField";
 import PostImageInput, { getLocalPostImages, PostResizableImage } from "@/components/posts/PostImageInput";
@@ -61,7 +61,7 @@ function WritePostDraft({ boards, initialBoard }: WritePostFormProps) {
     });
     const hasImage = useEditorState({ editor, selector: ({ editor }) => getLocalPostImages(editor).length > 0 });
 
-    async function submit(event: FormEvent<HTMLFormElement>) {
+    async function submit(event: SubmitEvent<HTMLFormElement>) {
         event.preventDefault();
         if (!editor || saving || getLocalPostImages(editor).length > 0 || fileCount > 0 || editor.view.composing) return;
 

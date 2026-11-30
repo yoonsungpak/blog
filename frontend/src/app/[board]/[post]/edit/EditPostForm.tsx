@@ -1,12 +1,12 @@
 "use client";
 
-import { useEditor } from "@tiptap/react";
+import { useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "next/link";
-import { useRef, useState } from "react";
-import PostBoardSelect, { type PostBoardOption } from "@/components/posts/PostBoardSelect";
+import { useRouter } from "next/navigation";
+import { type SubmitEvent, useRef, useState } from "react";
 import PostEditorField from "@/components/posts/PostEditorField";
-import PostImageInput, { PostResizableImage } from "@/components/posts/PostImageInput";
+import PostImageInput, { getLocalPostImages, PostResizableImage } from "@/components/posts/PostImageInput";
 import { PostTextStyle } from "@/components/posts/PostTextStyle";
 
 const extensions = [
@@ -15,15 +15,18 @@ const extensions = [
     PostTextStyle,
 ];
 
-export default function EditPostForm({ boards, boardId, initialTitle, initialContent, postHref }: {
-    boards: PostBoardOption[];
-    boardId: number;
+export default function EditPostForm({ postId, boardName, initialTitle, initialContent, postHref }: {
+    postId: number;
+    boardName: string;
     initialTitle: string;
     initialContent: string;
     postHref: string;
 }) {
+    const router = useRouter();
     const fileInput = useRef<HTMLInputElement>(null);
     const [fileCount, setFileCount] = useState(0);
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState("");
     const editor = useEditor({
         extensions,
         content: initialContent,
@@ -32,15 +35,54 @@ export default function EditPostForm({ boards, boardId, initialTitle, initialCon
             attributes: { class: "post-editor", role: "textbox", "aria-label": "본문", "aria-multiline": "true" },
         },
     });
+    const hasLocalImage = useEditorState({ editor, selector: ({ editor }) => getLocalPostImages(editor).length > 0 });
+
+    async function submit(event: SubmitEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (!editor || saving || fileCount > 0 || getLocalPostImages(editor).length > 0 || editor.view.composing) return;
+
+        const title = String(new FormData(event.currentTarget).get("title") ?? "").trim();
+        const content = editor.getHTML();
+        if (!title || (!editor.getText().trim() && !content.includes("<img "))) {
+            setError("제목과 본문을 입력해 주세요.");
+            return;
+        }
+
+        setSaving(true);
+        setError("");
+        try {
+            const response = await fetch(`/api/posts/${postId}`, {
+                method: "PATCH",
+                redirect: "error",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ title, content }),
+            });
+            if (!response.ok) {
+                const body = await response.json().catch(() => null);
+                setError(typeof body?.message === "string" ? body.message : "게시글을 수정하지 못했습니다.");
+                return;
+            }
+
+            router.replace(postHref);
+            router.refresh();
+        } catch {
+            setError("서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+        } finally {
+            setSaving(false);
+        }
+    }
 
     return (
         <section className="post-composer py-4">
             <h1 className="h3 mb-4">글 수정</h1>
-            <form onSubmit={(event) => event.preventDefault()} className="d-grid gap-3">
-                <PostBoardSelect id="edit-board" boards={boards} selectedId={boardId} />
+            <form method="post" onSubmit={submit} className="d-grid gap-3">
+                <div>
+                    <label htmlFor="edit-board" className="form-label">게시판</label>
+                    <input id="edit-board" className="form-control" value={boardName} readOnly />
+                </div>
                 <div>
                     <label htmlFor="edit-title" className="form-label">제목</label>
-                    <input id="edit-title" name="title" className="form-control" defaultValue={initialTitle} />
+                    <input id="edit-title" name="title" className="form-control" defaultValue={initialTitle} required />
                 </div>
                 <div>
                     <p className="form-label">본문</p>
@@ -51,7 +93,7 @@ export default function EditPostForm({ boards, boardId, initialTitle, initialCon
                     <label htmlFor="edit-files" className="form-label">첨부파일</label>
                     <input id="edit-files" type="file" multiple ref={fileInput} className="form-control"
                         aria-describedby="edit-file-help" onChange={(event) => setFileCount(event.target.files?.length ?? 0)} />
-                    <p id="edit-file-help" className="form-text">현재 파일 업로드를 사용할 수 없습니다.</p>
+                    <p id="edit-file-help" className="form-text">현재 파일 업로드는 사용할 수 없습니다. 글을 저장하려면 선택한 파일을 해제해 주세요.</p>
                     {!!fileCount && (
                         <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => {
                             if (fileInput.current) fileInput.current.value = "";
@@ -59,10 +101,12 @@ export default function EditPostForm({ boards, boardId, initialTitle, initialCon
                         }}>파일 선택 해제 ({fileCount})</button>
                     )}
                 </div>
-                <p id="edit-save-help" className="form-text mb-0">게시글 수정 API가 연결되면 변경 내용을 저장할 수 있습니다.</p>
+                {error && <p className="text-danger mb-0" role="alert">{error}</p>}
                 <div className="d-flex justify-content-end gap-2">
                     <Link href={postHref} className="btn btn-outline-secondary">취소</Link>
-                    <button type="submit" className="btn btn-dark" aria-describedby="edit-save-help" disabled>변경 저장</button>
+                    <button type="submit" className="btn btn-dark" disabled={!editor || saving || hasLocalImage || fileCount > 0}>
+                        {saving ? "저장 중…" : "변경 저장"}
+                    </button>
                 </div>
             </form>
         </section>
