@@ -6,7 +6,9 @@ import java.time.Instant;
 import java.util.StringJoiner;
 import java.util.regex.Pattern;
 
+import ng.yoonsu.blog.attachment.repository.AttachmentRepository;
 import ng.yoonsu.blog.auth.security.AuthenticatedUser;
+import ng.yoonsu.blog.attachment.service.AttachmentService;
 import ng.yoonsu.blog.board.exception.BoardErrorCode;
 import ng.yoonsu.blog.board.repository.BoardRepository;
 import ng.yoonsu.blog.common.exception.BusinessException;
@@ -54,11 +56,16 @@ public class PostService {
     private final UserRepository userRepository;
     private final BoardRepository boardRepository;
     private final PostRepository postRepository;
+    private final AttachmentService attachmentService;
+    private final AttachmentRepository attachmentRepository;
 
-    public PostService(UserRepository userRepository, BoardRepository boardRepository, PostRepository postRepository) {
+    public PostService(UserRepository userRepository, BoardRepository boardRepository, PostRepository postRepository,
+                       AttachmentService attachmentService, AttachmentRepository attachmentRepository) {
         this.userRepository = userRepository;
         this.boardRepository = boardRepository;
         this.postRepository = postRepository;
+        this.attachmentService = attachmentService;
+        this.attachmentRepository = attachmentRepository;
     }
 
     private static String sanitizeTextStyle(String value) {
@@ -98,6 +105,7 @@ public class PostService {
         return null;
     }
 
+    @Transactional
     public void create(CreatePostRequestDto request, AuthenticatedUser authenticatedUser) {
         var user = userRepository.findByIdAndDeletedAtIsNull(authenticatedUser.userId())
                 .orElseThrow(() -> new BusinessException(UserErrorCode.INVALID_USER));
@@ -114,6 +122,7 @@ public class PostService {
 
         Post post = new Post(user, board, request.title(), sanitizePostContent(request.content()));
         postRepository.save(post);
+        attachmentService.linkPostAttachments(post, request);
     }
 
     private static String sanitizePostContent(String content) {
@@ -199,6 +208,7 @@ public class PostService {
         }
 
         if (sanitized != null) {
+            attachmentService.linkPostAttachments(post, sanitized, requestUser.getId());
             post.setContent(sanitized);
         }
     }

@@ -1,6 +1,7 @@
 package ng.yoonsu.blog.post.domain;
 
 import jakarta.persistence.*;
+import ng.yoonsu.blog.attachment.domain.Attachment;
 import ng.yoonsu.blog.board.domain.Board;
 import ng.yoonsu.blog.user.domain.User;
 import org.hibernate.annotations.OnDelete;
@@ -38,6 +39,10 @@ public class Post {
 
     @Column(nullable = false, columnDefinition = "TEXT")
     private String content;
+
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "cover_image_id", unique = true, foreignKey = @ForeignKey(name = "fk_post_cover_image"))
+    private Attachment coverImage;
 
     @CreatedDate
     @Column(name = "created_at")
@@ -89,6 +94,14 @@ public class Post {
 
     public void setContent(String content) {
         this.content = content;
+    }
+
+    public Attachment getCoverImage() {
+        return this.coverImage;
+    }
+
+    public void setCoverImage(Attachment coverImage) {
+        this.coverImage = coverImage;
     }
 
     public Instant getCreatedAt() {

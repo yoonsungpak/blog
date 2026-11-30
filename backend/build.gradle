@@ -26,6 +26,8 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-aspectj'
 	implementation 'com.googlecode.owasp-java-html-sanitizer:owasp-java-html-sanitizer:20261107.1'
 	implementation 'org.bouncycastle:bcprov-jdk18on:1.87'
+	implementation 'org.apache.tika:tika-core:3.4.0'
+	implementation 'org.apache.tika:tika-parsers-standard-package:3.4.0'
 	runtimeOnly 'org.hibernate.orm:hibernate-community-dialects'
 	runtimeOnly 'org.xerial:sqlite-jdbc'
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'

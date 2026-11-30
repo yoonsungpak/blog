@@ -12,5 +12,14 @@ public record CreatePostRequestDto(
 
         @NotBlank(message = "게시판을 입력해주세요.")
         @JsonProperty(value = "board_id")
-        String rawBoardId
+        String rawBoardId,
+
+        @JsonProperty(value = "image_ids")
+        String[] imageIds,
+
+        @JsonProperty(value = "file_ids")
+        String[] fileIds,
+
+        @JsonProperty(value = "cover_image_id")
+        String coverImageId
 ) {}
