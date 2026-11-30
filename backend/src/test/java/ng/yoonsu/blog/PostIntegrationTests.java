@@ -161,6 +161,62 @@ class PostIntegrationTests {
     }
 
     @Test
+    void storesOnlyAllowedPostContent() throws Exception {
+        var writer = saveUser(Role.WRITER);
+        var content = "<p title='제거'><strong>본문</strong> "
+                + "<a href='https://example.com'>링크</a> <a href='ftp://example.com'>FTP</a></p>"
+                + "<script type='text/plain'>제거</script>";
+
+        mvc.perform(createPost("제목", content, board.getId().toString()).with(loggedInAs(writer.getId())))
+                .andExpect(status().isCreated());
+
+        entityManager.clear();
+        assertThat(postRepository.findAll()).singleElement().satisfies(post ->
+                assertThat(post.getContent())
+                        .isEqualTo("<p><strong>본문</strong> <a href=\"https://example.com\">링크</a> FTP</p>"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/images/photo.png", "https://example.com/photo.png"})
+    void storesAllowedImageSource(String source) throws Exception {
+        var writer = saveUser(Role.WRITER);
+        var content = "<img src='%s' width='100'>".formatted(source);
+
+        mvc.perform(createPost("제목", content, board.getId().toString()).with(loggedInAs(writer.getId())))
+                .andExpect(status().isCreated());
+
+        entityManager.clear();
+        assertThat(postRepository.findAll()).singleElement().satisfies(post ->
+                assertThat(post.getContent()).isEqualTo("<img src=\"%s\" />".formatted(source)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"//example.com/photo.png", "http://example.com/photo.png", "photo.png"})
+    void removesImagesWithDisallowedSources(String source) throws Exception {
+        var writer = saveUser(Role.WRITER);
+        var content = "<p>본문</p><img src='%s'>".formatted(source);
+
+        mvc.perform(createPost("제목", content, board.getId().toString()).with(loggedInAs(writer.getId())))
+                .andExpect(status().isCreated());
+
+        entityManager.clear();
+        assertThat(postRepository.findAll()).singleElement().satisfies(post ->
+                assertThat(post.getContent()).isEqualTo("<p>본문</p>"));
+    }
+
+    @Test
+    void rejectsPostWhenSanitizationRemovesAllContent() throws Exception {
+        var writer = saveUser(Role.WRITER);
+        var content = "<script type='text/plain'>제거</script>";
+
+        mvc.perform(createPost("제목", content, board.getId().toString()).with(loggedInAs(writer.getId())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+
+        assertThat(postRepository.count()).isZero();
+    }
+
+    @Test
     void postCanBePersistedWithoutAuthor() {
         var saved = postRepository.saveAndFlush(new Post(null, board, "제목", "본문"));
 

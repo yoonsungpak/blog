@@ -24,6 +24,7 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 	implementation 'org.springframework.boot:spring-boot-starter-security'
 	implementation 'org.springframework.boot:spring-boot-starter-aspectj'
+	implementation 'com.googlecode.owasp-java-html-sanitizer:owasp-java-html-sanitizer:20261107.1'
 	implementation 'org.bouncycastle:bcprov-jdk18on:1.87'
 	runtimeOnly 'org.hibernate.orm:hibernate-community-dialects'
 	runtimeOnly 'org.xerial:sqlite-jdbc'
