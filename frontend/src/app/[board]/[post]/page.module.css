@@ -29,3 +29,18 @@
 .article p {
     line-height: 1.85;
 }
+
+.content {
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+}
+
+.content img {
+    max-width: 100%;
+    height: auto;
+}
+
+.content pre {
+    overflow-x: auto;
+    white-space: pre;
+}

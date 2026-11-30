@@ -1,29 +1,30 @@
 import Link from "next/link";
 import Profile from "@/components/profile/Profile";
-import { samplePosts } from "@/data/SamplePosts";
 import type { Board } from "@/lib/board/domain/Boards";
 import { groupBoards } from "@/lib/board/groupBoards";
 import BoardRepository from "@/lib/board/repository/BoardRepository";
+import { getPostExcerpt } from "@/lib/post/postContent";
+import { findVisiblePosts } from "@/lib/post/repository/PostRepository";
+import { getPostEditorUser } from "@/lib/user/service/UserService";
 import PostCard from "../PostCard/PostCard";
 import BoardSidebar from "./BoardSidebar";
 import styles from "./PostFeed.module.css";
 
 export default async function PostFeed({ board }: { board?: Board }) {
     const repository = new BoardRepository();
-    const [boards, firstBoard, categories] = await Promise.all([
-        repository.findVisible(), repository.findFirstVisible(), repository.findCategories(),
+    const [boards, categories, visiblePosts, editorUser] = await Promise.all([
+        repository.findVisible(), repository.findCategories(), findVisiblePosts(board?.id),
+        board ? getPostEditorUser() : undefined,
     ]);
-    const visiblePosts = firstBoard?.url && (!board || board.id === firstBoard.id)
-        ? samplePosts
-        : [];
     const boardLinks = (
         <>
             <Link href="/" aria-current={board ? undefined : "page"}>전체 글</Link>
             {groupBoards(boards.filter(({ url }) => url), categories).map(({ category, boards }) => {
                 if (!boards.length) return null;
 
-                const links = boards.map(({ id, url, name }) => (
-                    <Link key={id} href={`/${url}`} aria-current={board?.id === id ? "page" : undefined}>
+                const links = boards.map(({ id, url, name, isPublic }) => (
+                    <Link key={id} href={`/${encodeURIComponent(url ?? "")}`} aria-current={board?.id === id ? "page" : undefined}>
+                        {!isPublic && <span role="img" aria-label="비공개">🔒</span>}
                         {name ?? url}
                     </Link>
                 ));
@@ -38,22 +39,24 @@ export default async function PostFeed({ board }: { board?: Board }) {
     );
     const posts = (
         <section aria-labelledby="feed-heading">
-            <h1 id="feed-heading" className={styles.feedTitle}>{board?.name ?? "전체 글"}</h1>
-            <div className={board ? styles.boardGrid : styles.postList}>
-                {visiblePosts.map(({ slug, cover, title, excerpt }) => (
-                    <PostCard
-                        key={slug}
-                        href={`/posts/${slug}`}
-                        boardName={firstBoard?.name ?? firstBoard?.url ?? ""}
-                        cover={cover}
-                        coverSizes={board
-                            ? "(min-width: 1232px) 294px, (min-width: 992px) calc((100vw - 22rem) / 3), calc(100vw - 3rem)"
-                            : "(min-width: 1232px) 928px, (min-width: 992px) calc(100vw - 19rem), calc(100vw - 3rem)"}
-                        title={title}
-                        excerpt={excerpt}
-                    />
-                ))}
+            <div className="d-flex flex-wrap justify-content-between align-items-baseline gap-2">
+                <h1 id="feed-heading" className={styles.feedTitle}>{board?.name ?? "전체 글"}</h1>
+                {board && editorUser && <Link className="btn btn-sm btn-outline-dark" href={`/${board.id}/write`}>글 작성</Link>}
             </div>
+            {visiblePosts.length ? (
+                <div className={board ? styles.boardGrid : styles.postList}>
+                    {visiblePosts.map(({ id, boardName, boardUrl, isBoardPublic, title, content }) => (
+                        <PostCard
+                            key={id}
+                            href={`/${encodeURIComponent(boardUrl ?? "")}/${id}`}
+                            boardName={boardName ?? boardUrl ?? ""}
+                            isBoardPublic={isBoardPublic}
+                            title={title}
+                            excerpt={getPostExcerpt(content)}
+                        />
+                    ))}
+                </div>
+            ) : <p>아직 작성된 글이 없습니다.</p>}
         </section>
     );
 

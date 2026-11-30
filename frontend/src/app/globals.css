@@ -22,3 +22,28 @@ a:hover {
     outline: 2px solid var(--accent);
     outline-offset: 5px;
 }
+
+.post-composer {
+    max-width: 48rem;
+    margin-inline: auto;
+}
+
+.post-editor-area {
+    min-height: 18rem;
+}
+
+.post-editor {
+    min-height: 18rem;
+    padding: 1rem;
+    overflow-wrap: anywhere;
+}
+
+.post-editor:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+
+.post-editor img {
+    max-width: 100%;
+    height: auto;
+}
