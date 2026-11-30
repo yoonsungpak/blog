@@ -351,6 +351,23 @@ class PostIntegrationTests {
     }
 
     @Test
+    void postContentIsStoredAsTextWithoutTheVarcharLengthLimit() throws Exception {
+        var writer = saveUser(Role.WRITER);
+        var content = "<p>" + "긴 본문 ".repeat(300) + "끝</p>";
+
+        mvc.perform(createPost("긴 글", content, board.getId().toString()).with(loggedInAs(writer.getId())))
+                .andExpect(status().isCreated());
+
+        entityManager.flush();
+        entityManager.clear();
+        var columnType = entityManager.createNativeQuery(
+                "select type from pragma_table_info('posts') where name = 'content'").getSingleResult();
+        assertThat(columnType).isEqualTo("TEXT");
+        assertThat(postRepository.findAll()).singleElement()
+                .satisfies(post -> assertThat(post.getContent()).isEqualTo(content));
+    }
+
+    @Test
     void postCanBePersistedWithoutAuthor() {
         var saved = postRepository.saveAndFlush(new Post(null, board, "제목", "본문"));
 
