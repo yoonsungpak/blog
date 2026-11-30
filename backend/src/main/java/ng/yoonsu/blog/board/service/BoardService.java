@@ -16,6 +16,8 @@ import org.springframework.stereotype.Service;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -23,9 +25,19 @@ public class BoardService {
     private final BoardRepository boardRepository;
     private final CategoryService categoryService;
 
+    private final Set<String> RESERVED_SLUG = Set.of(
+            "admin", "api", "login", "mypage", "write"
+    );
+
     public BoardService(BoardRepository boardRepository, CategoryService categoryService) {
         this.boardRepository = boardRepository;
         this.categoryService = categoryService;
+    }
+
+    private boolean isReservedSlug(String slug) {
+        return this.RESERVED_SLUG.contains(
+                slug.strip().toLowerCase(Locale.ROOT)
+        );
     }
 
     @Transactional
@@ -33,6 +45,9 @@ public class BoardService {
         var name = request.name();
         var url = request.url();
         var isPublic = request.isPublic();
+
+        if (isReservedSlug(url))
+            throw new BusinessException(BoardErrorCode.RESERVED_SLUG);
 
         if (boardRepository.existsByUrl(url))
             throw new BusinessException(BoardErrorCode.DUPLICATE_BOARD_URL);
@@ -68,8 +83,10 @@ public class BoardService {
             board.setName(request.name());
         }
 
-
         if (request.url() != null) {
+            if (isReservedSlug(request.url()))
+                throw new BusinessException(BoardErrorCode.RESERVED_SLUG);
+
             if (boardRepository.existsByUrl(request.url()))
                 throw new BusinessException(BoardErrorCode.DUPLICATE_BOARD_URL);
 

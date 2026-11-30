@@ -31,6 +31,10 @@ public class UserService {
         String password = request.password();
         String nickname = request.nickname() == null ? username : request.nickname().strip();
 
+        if (username.equals("me")) {
+            throw new BusinessException(UserErrorCode.RESERVED_USERNAME);
+        }
+
         if (nickname.isBlank()) {
             throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
         }
