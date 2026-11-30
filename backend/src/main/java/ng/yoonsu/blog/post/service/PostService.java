@@ -2,6 +2,7 @@ package ng.yoonsu.blog.post.service;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.time.Instant;
 import java.util.StringJoiner;
 import java.util.regex.Pattern;
 
@@ -15,13 +16,16 @@ import ng.yoonsu.blog.post.dto.create.CreatePostRequestDto;
 import ng.yoonsu.blog.post.dto.get.GetPostListRequestDto;
 import ng.yoonsu.blog.post.dto.get.GetPostListResponseDto;
 import ng.yoonsu.blog.post.dto.get.GetPostListResponseDto.PostSummary;
+import ng.yoonsu.blog.post.exception.PostErrorCode;
 import ng.yoonsu.blog.post.repository.PostRepository;
+import ng.yoonsu.blog.user.domain.Role;
 import ng.yoonsu.blog.user.exception.UserErrorCode;
 import ng.yoonsu.blog.user.repository.UserRepository;
 import org.owasp.html.HtmlPolicyBuilder;
 import org.owasp.html.PolicyFactory;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class PostService {
@@ -135,5 +139,29 @@ public class PostService {
                     post.getId(), post.getTitle(), post.getContent(), post.getCreatedAt(), board.getUrl(), board.getName());
         });
         return new GetPostListResponseDto(summaries.getContent(), summaries.hasNext());
+    }
+
+    @Transactional
+    public void delete(String rawPostId, AuthenticatedUser authenticatedUser) {
+        long postId;
+        try {
+            postId = Long.parseLong(rawPostId);
+        } catch (NumberFormatException e) {
+            throw new BusinessException(PostErrorCode.POST_NOT_FOUND);
+        }
+
+        var post = postRepository.findByIdAndDeletedAtIsNull(postId)
+                .orElseThrow(() -> new BusinessException(PostErrorCode.POST_NOT_FOUND));
+        var user = userRepository.findByIdAndDeletedAtIsNull(authenticatedUser.userId())
+                .orElseThrow(() -> new BusinessException(UserErrorCode.INVALID_USER));
+
+        if (user.getRole() != Role.ADMIN) {
+            var author = post.getAuthor();
+            if (author == null || !user.getId().equals(author.getId())) {
+                throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
+            }
+        }
+
+        post.setDeletedAt(Instant.now());
     }
 }

@@ -44,4 +44,15 @@ public class PostController {
         postService.create(request, authenticatedUser);
         return ApiResponse.ok("POST_CREATED");
     }
+
+    @DeleteMapping("/{postId}")
+    @ResponseStatus(HttpStatus.OK)
+    @PreAuthorize("isAuthenticated()")
+    public ApiResponse<Void> delete(
+            @PathVariable(name = "postId") String rawPostId,
+            @AuthenticationPrincipal AuthenticatedUser user
+    ) {
+        postService.delete(rawPostId, user);
+        return ApiResponse.ok("POST_DELETED");
+    }
 }

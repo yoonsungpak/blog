@@ -102,4 +102,8 @@ public class Post {
     public Instant getDeletedAt() {
         return this.deletedAt;
     }
+
+    public void setDeletedAt(Instant deletedAt) {
+        this.deletedAt = deletedAt;
+    }
 }

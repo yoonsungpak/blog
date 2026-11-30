@@ -30,6 +30,7 @@ import static ng.yoonsu.blog.ApiIntegrationTestSupport.loggedInAs;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -65,6 +66,63 @@ class PostIntegrationTests {
     void setUp() {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         board = boardRepository.save(new Board("게시판", "posts-test", "admin", true));
+    }
+
+    @ParameterizedTest
+    @EnumSource(Role.class)
+    void authorCanSoftDeleteOwnPostRegardlessOfRole(Role role) throws Exception {
+        var author = saveUser(role);
+        var post = postRepository.saveAndFlush(new Post(author, board, "삭제할 글", "본문"));
+        entityManager.clear();
+
+        mvc.perform(delete("/api/posts/{id}", post.getId()).with(loggedInAs(author.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("POST_DELETED"));
+
+        entityManager.flush();
+        entityManager.clear();
+        var deletedAt = postRepository.findById(post.getId()).orElseThrow().getDeletedAt();
+        assertThat(deletedAt).isNotNull();
+
+        mvc.perform(delete("/api/posts/{id}", post.getId()).with(loggedInAs(author.getId())))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("POST_NOT_FOUND"));
+        assertThat(postRepository.findById(post.getId()).orElseThrow().getDeletedAt()).isEqualTo(deletedAt);
+    }
+
+    @Test
+    void adminCanDeleteAnotherUsersPostAndPostWithoutAuthor() throws Exception {
+        var author = saveUser(Role.WRITER);
+        var admin = saveUser(Role.ADMIN);
+        var authoredPost = postRepository.save(new Post(author, board, "작성자가 있는 글", "본문"));
+        var anonymousPost = postRepository.saveAndFlush(new Post(null, board, "작성자가 없는 글", "본문"));
+        entityManager.clear();
+
+        for (var postId : new Long[]{authoredPost.getId(), anonymousPost.getId()}) {
+            mvc.perform(delete("/api/posts/{id}", postId).with(loggedInAs(admin.getId())))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("POST_DELETED"));
+        }
+
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(postRepository.findAll()).hasSize(2).allSatisfy(post -> assertThat(post.getDeletedAt()).isNotNull());
+    }
+
+    @Test
+    void anonymousAndNonOwnerCannotDeletePost() throws Exception {
+        var author = saveUser(Role.VISITOR);
+        var other = saveUser(Role.WRITER);
+        var post = postRepository.saveAndFlush(new Post(author, board, "보호된 글", "본문"));
+        entityManager.clear();
+
+        mvc.perform(delete("/api/posts/{id}", post.getId()))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(delete("/api/posts/{id}", post.getId()).with(loggedInAs(other.getId())))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+
+        assertThat(postRepository.findById(post.getId()).orElseThrow().getDeletedAt()).isNull();
     }
 
     @Test
