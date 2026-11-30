@@ -3,6 +3,7 @@ package ng.yoonsu.blog.user.service;
 import jakarta.transaction.Transactional;
 import ng.yoonsu.blog.auth.dto.register.RegisterRequestDto;
 import ng.yoonsu.blog.auth.dto.register.RegisterResponseDto;
+import ng.yoonsu.blog.auth.security.AuthenticatedUser;
 import ng.yoonsu.blog.common.exception.BusinessException;
 import ng.yoonsu.blog.common.exception.CommonErrorCode;
 import ng.yoonsu.blog.user.domain.Role;
@@ -33,6 +34,9 @@ public class UserService {
         if (exists) {
             throw new BusinessException(UserErrorCode.DUPLICATE_USERNAME);
         }
+        if (userRepository.existsUserByNickname(username)) {
+            throw new BusinessException(UserErrorCode.DUPLICATE_NICKNAME);
+        }
 
         var hashed = passwordEncoder.encode(password);
         var user = new User(username, hashed);
@@ -62,16 +66,27 @@ public class UserService {
     public UpdateUserResponseDto update(
             String userId,
             UpdateUserRequestDto request,
-            boolean adminAction
+            AuthenticatedUser authenticatedUser
     ) {
-        var user = getUserById(userId);
+        var requestUser = userRepository.findByIdAndDeletedAtIsNull(authenticatedUser.userId())
+                .orElseThrow(() -> new BusinessException(UserErrorCode.INVALID_USER));
+
+        boolean selfUpdate = "me".equals(userId);
+        if ((!selfUpdate && requestUser.getRole() != Role.ADMIN) || (selfUpdate && request.role() != null)) {
+            throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
+        }
+
+        var user = selfUpdate ? requestUser : getUserById(userId);
         String newPassword = request.password();
 
         if (newPassword != null) {
-            if (!adminAction) {
+            if (newPassword.isBlank()) {
+                throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+            }
+            if (selfUpdate) {
                 String oldPassword = request.oldPassword();
 
-                if (newPassword.isBlank() || oldPassword == null || oldPassword.isBlank()) {
+                if (oldPassword == null || oldPassword.isBlank()) {
                     throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
                 }
 
@@ -84,11 +99,21 @@ public class UserService {
         }
 
         if (request.role() != null) {
-            if (!adminAction) {
-                throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
+            user.setRole(request.role());
+        }
+
+        if (request.nickname() != null) {
+            String nickname = request.nickname().strip();
+            if (nickname.isBlank()) {
+                throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
             }
 
-            user.setRole(request.role());
+            if (!nickname.equals(user.getNickname())) {
+                if (userRepository.existsUserByNickname(nickname)) {
+                    throw new BusinessException(UserErrorCode.DUPLICATE_NICKNAME);
+                }
+                user.setNickname(nickname);
+            }
         }
 
         return new UpdateUserResponseDto(true);

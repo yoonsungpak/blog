@@ -8,6 +8,7 @@ import java.util.Optional;
 
 public interface UserRepository extends JpaRepository<User, String>, JpaSpecificationExecutor<User> {
     boolean existsUserByUsername(String username);
+    boolean existsUserByNickname(String nickname);
 
     Optional<User> findByUsernameAndDeletedAtIsNull(String username);
     Optional<User> findByIdAndDeletedAtIsNull(String userId);

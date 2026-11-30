@@ -6,7 +6,15 @@ import jakarta.websocket.ClientEndpoint;
 import java.time.Instant;
 
 @Entity
-@Table(name = "users")
+@Table(
+        name = "users",
+        uniqueConstraints = {
+                @UniqueConstraint(
+                        name = "uk_user_nickname",
+                        columnNames = { "nickname" }
+                )
+        }
+)
 public class User {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -17,6 +25,9 @@ public class User {
 
     @Column(nullable = false)
     private String password;
+
+    @Column(nullable = false)
+    private String nickname;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -33,6 +44,7 @@ public class User {
 
     public User(String username, String hashed) {
         this.username = username;
+        this.nickname = username;
         this.password = hashed;
     }
 
@@ -46,6 +58,14 @@ public class User {
 
     public String getPassword() {
         return this.password;
+    }
+
+    public String getNickname() {
+        return this.nickname;
+    }
+
+    public void setNickname(String nickname) {
+        this.nickname = nickname;
     }
 
     public void changePassword(String hashed) {
