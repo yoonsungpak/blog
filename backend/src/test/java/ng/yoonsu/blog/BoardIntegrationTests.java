@@ -46,18 +46,19 @@ class BoardIntegrationTests extends ApiIntegrationTestSupport {
 
         mvc.perform(post("/api/boards/").with(admin).contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"name":"개발 기록","url":"development"}
+                                {"name":"개발 기록","url":" Development-2 "}
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.code").value("BOARD_CREATED"))
                 .andExpect(jsonPath("$.data.board.name").value("개발 기록"))
+                .andExpect(jsonPath("$.data.board.url").value("development-2"))
                 .andExpect(jsonPath("$.data.board.public").value(true))
                 .andExpect(jsonPath("$.data.board.displayOrder").doesNotExist())
                 .andExpect(jsonPath("$.data.board.createdBy").value("admin"));
 
         mvc.perform(post("/api/boards/").with(admin).contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"name":"다른 게시판","url":"development"}
+                                {"name":"다른 게시판","url":"DEVELOPMENT-2"}
                                 """))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("DUPLICATE_BOARD_URL"));
@@ -259,17 +260,38 @@ class BoardIntegrationTests extends ApiIntegrationTestSupport {
     }
 
     @Test
-    void boardCreationRejectsUrlsOutsideLowercaseLettersAndHyphens() throws Exception {
+    void boardCreationRejectsUrlsOutsideLettersDigitsAndHyphens() throws Exception {
         var admin = mockAdmin();
-        for (String url : List.of("", "Dev-notes", "dev_notes", "dev1", "개발")) {
+        for (String url : List.of("", "dev_notes", "dev notes", "개발")) {
             mvc.perform(post("/api/boards/").with(admin).contentType(MediaType.APPLICATION_JSON)
                             .content("""
                                     {"name":"개발 기록","url":"%s"}
                                     """.formatted(url)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
-                    .andExpect(jsonPath("$.message").value("게시판 URL에는 영문 소문자와 하이픈(-)만 사용할 수 있습니다."));
+                    .andExpect(jsonPath("$.message").value("게시판 URL에는 영문 소문자, 숫자, 하이픈(-)만 사용할 수 있습니다."));
         }
+    }
+
+    @Test
+    void adminCanUpdateBoardUrlWithDigitsAndUppercaseLetters() throws Exception {
+        var board = boardRepository.save(new Board("개발 기록", "old-board", "admin", true));
+        var admin = mockAdmin();
+
+        mvc.perform(patch("/api/boards/{id}", board.getId()).with(admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"url\":\" Dev-2 \"}"))
+                .andExpect(status().isOk());
+        assertThat(boardRepository.findById(board.getId()).orElseThrow().getUrl()).isEqualTo("dev-2");
+
+        mvc.perform(patch("/api/boards/{id}", board.getId()).with(admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"url\":\"DEV-2\"}"))
+                .andExpect(status().isOk());
+
+        mvc.perform(patch("/api/boards/{id}", board.getId()).with(admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"url\":\"WRITE\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("RESERVED_SLUG"));
+        assertThat(boardRepository.findById(board.getId()).orElseThrow().getUrl()).isEqualTo("dev-2");
     }
 
     @Test

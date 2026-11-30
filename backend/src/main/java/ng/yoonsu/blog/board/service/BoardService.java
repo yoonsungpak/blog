@@ -87,7 +87,7 @@ public class BoardService {
             if (isReservedSlug(request.url()))
                 throw new BusinessException(BoardErrorCode.RESERVED_SLUG);
 
-            if (boardRepository.existsByUrl(request.url()))
+            if (!request.url().equals(board.getUrl()) && boardRepository.existsByUrl(request.url()))
                 throw new BusinessException(BoardErrorCode.DUPLICATE_BOARD_URL);
 
             board.setUrl(request.url());

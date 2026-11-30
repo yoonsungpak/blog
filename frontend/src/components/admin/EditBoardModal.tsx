@@ -34,7 +34,7 @@ export default function EditBoardModal({ board, categories }: { board: Board; ca
 
         const formData = new FormData(e.currentTarget);
         const name = String(formData.get("name") ?? "");
-        const url = String(formData.get("slug") ?? "");
+        const url = String(formData.get("slug") ?? "").trim().toLowerCase();
         const isPublic = formData.has("public");
         const categoryId = Number(formData.get("categoryId")) || null;
 
@@ -43,6 +43,9 @@ export default function EditBoardModal({ board, categories }: { board: Board; ca
 
         if (!url)
             return alert("게시판 주소를 입력해주세요.");
+
+        if (!/^[a-z0-9-]+$/.test(url))
+            return alert("게시판 주소에는 영문, 숫자, 하이픈(-)만 사용할 수 있습니다.");
 
         const changes = {
             ...(name !== (board.name ?? "") && { name : name }),

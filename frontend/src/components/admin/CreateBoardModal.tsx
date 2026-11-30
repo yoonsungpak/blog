@@ -25,8 +25,8 @@ export default function CreateBoardModal({ categories }: { categories: Category[
             setError("게시판 이름과 주소를 입력해 주세요.");
             return;
         }
-        if (!/^[a-z-]+$/.test(url)) {
-            setError("게시판 주소에는 영문 소문자와 하이픈(-)만 사용할 수 있습니다.");
+        if (!/^[a-z0-9-]+$/.test(url)) {
+            setError("게시판 주소에는 영문, 숫자, 하이픈(-)만 사용할 수 있습니다.");
             return;
         }
 
