@@ -4,10 +4,10 @@ import { useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type SubmitEvent, useRef, useState } from "react";
+import { type SubmitEvent, useState } from "react";
 import PostBoardSelect, { type PostBoardOption } from "@/components/posts/PostBoardSelect";
 import PostEditorField from "@/components/posts/PostEditorField";
-import PostImageInput, { getLocalPostImages, PostResizableImage } from "@/components/posts/PostImageInput";
+import PostAttachmentInputs, { getLocalPostImages, PostResizableImage } from "@/components/posts/PostAttachmentInputs";
 import { PostTextStyle } from "@/components/posts/PostTextStyle";
 
 const extensions = [
@@ -25,8 +25,7 @@ export default function EditPostForm({ postId, boards, boardId, initialTitle, in
     postHref: string;
 }) {
     const router = useRouter();
-    const fileInput = useRef<HTMLInputElement>(null);
-    const [fileCount, setFileCount] = useState(0);
+    const [uploading, setUploading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
     const editor = useEditor({
@@ -41,7 +40,7 @@ export default function EditPostForm({ postId, boards, boardId, initialTitle, in
 
     async function submit(event: SubmitEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (!editor || saving || fileCount > 0 || getLocalPostImages(editor).length > 0 || editor.view.composing) return;
+        if (!editor || saving || uploading || getLocalPostImages(editor).length > 0 || editor.view.composing) return;
 
         const fields = new FormData(event.currentTarget);
         const board = boards.find(({ id }) => String(id) === fields.get("board_id"));
@@ -93,23 +92,11 @@ export default function EditPostForm({ postId, boards, boardId, initialTitle, in
                     <p className="form-label">본문</p>
                     <PostEditorField editor={editor} />
                 </div>
-                <PostImageInput id="edit-image" editor={editor} />
-                <div>
-                    <label htmlFor="edit-files" className="form-label">첨부파일</label>
-                    <input id="edit-files" type="file" multiple ref={fileInput} className="form-control"
-                        aria-describedby="edit-file-help" onChange={(event) => setFileCount(event.target.files?.length ?? 0)} />
-                    <p id="edit-file-help" className="form-text">현재 파일 업로드는 사용할 수 없습니다. 글을 저장하려면 선택한 파일을 해제해 주세요.</p>
-                    {!!fileCount && (
-                        <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => {
-                            if (fileInput.current) fileInput.current.value = "";
-                            setFileCount(0);
-                        }}>파일 선택 해제 ({fileCount})</button>
-                    )}
-                </div>
+                <PostAttachmentInputs id="edit-attachments" editor={editor} disabled={saving} onUploadingChange={setUploading} />
                 {error && <p className="text-danger mb-0" role="alert">{error}</p>}
                 <div className="d-flex justify-content-end gap-2">
                     <Link href={postHref} className="btn btn-outline-secondary">취소</Link>
-                    <button type="submit" className="btn btn-dark" disabled={!editor || saving || hasLocalImage || fileCount > 0}>
+                    <button type="submit" className="btn btn-dark" disabled={!editor || saving || hasLocalImage || uploading}>
                         {saving ? "저장 중…" : "변경 저장"}
                     </button>
                 </div>

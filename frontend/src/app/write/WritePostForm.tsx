@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { type SubmitEvent, useLayoutEffect, useRef, useState } from "react";
 import PostBoardSelect, { type PostBoardOption } from "@/components/posts/PostBoardSelect";
 import PostEditorField from "@/components/posts/PostEditorField";
-import PostImageInput, { getLocalPostImages, PostResizableImage } from "@/components/posts/PostImageInput";
+import PostAttachmentInputs, { getLocalPostImages, PostResizableImage } from "@/components/posts/PostAttachmentInputs";
 import { PostTextStyle } from "@/components/posts/PostTextStyle";
 
 const extensions = [
@@ -48,8 +48,7 @@ export default function WritePostForm(props: WritePostFormProps) {
 function WritePostDraft({ boards, initialBoard }: WritePostFormProps) {
     const router = useRouter();
     const cancelHref = initialBoard ? `/${encodeURIComponent(initialBoard.url)}` : "/";
-    const fileInput = useRef<HTMLInputElement>(null);
-    const [fileCount, setFileCount] = useState(0);
+    const [uploading, setUploading] = useState(false);
     const [error, setError] = useState("");
     const [saving, setSaving] = useState(false);
     const editor = useEditor({
@@ -63,7 +62,7 @@ function WritePostDraft({ boards, initialBoard }: WritePostFormProps) {
 
     async function submit(event: SubmitEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (!editor || saving || getLocalPostImages(editor).length > 0 || fileCount > 0 || editor.view.composing) return;
+        if (!editor || saving || getLocalPostImages(editor).length > 0 || uploading || editor.view.composing) return;
 
         const fields = new FormData(event.currentTarget);
         const board = boards.find(({ id }) => String(id) === fields.get("board_id"));
@@ -113,23 +112,11 @@ function WritePostDraft({ boards, initialBoard }: WritePostFormProps) {
                     <p className="form-label">본문</p>
                     <PostEditorField editor={editor} />
                 </div>
-                <PostImageInput id="write-image" editor={editor} />
-                <div>
-                    <label htmlFor="write-files" className="form-label">첨부파일</label>
-                    <input id="write-files" type="file" multiple ref={fileInput} className="form-control"
-                        aria-describedby="write-file-help" onChange={(event) => setFileCount(event.target.files?.length ?? 0)} />
-                    <p id="write-file-help" className="form-text">현재 파일 업로드를 사용할 수 없습니다. 글을 등록하려면 선택한 파일을 해제해 주세요.</p>
-                    {!!fileCount && (
-                        <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => {
-                            if (fileInput.current) fileInput.current.value = "";
-                            setFileCount(0);
-                        }}>파일 선택 해제 ({fileCount})</button>
-                    )}
-                </div>
+                <PostAttachmentInputs id="write-attachments" editor={editor} disabled={saving} onUploadingChange={setUploading} />
                 {error && <p role="alert" className="text-danger mb-0">{error}</p>}
                 <div className="d-flex justify-content-end gap-2">
                     <Link href={cancelHref} className="btn btn-outline-secondary">취소</Link>
-                    <button type="submit" className="btn btn-dark" disabled={!editor || saving || hasImage || fileCount > 0 || !boards.length}>
+                    <button type="submit" className="btn btn-dark" disabled={!editor || saving || hasImage || uploading || !boards.length}>
                         {saving ? "등록 중…" : "글 등록"}
                     </button>
                 </div>
