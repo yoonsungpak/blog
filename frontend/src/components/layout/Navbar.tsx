@@ -19,7 +19,10 @@ export default async function Navbar() {
                 <div className={styles.account}>
                     {session
                         ? <>
-                            {session.username && <span className={styles.username}>{session.username}님</span>}
+                            <Link className={styles.username} href="/mypage" aria-label="마이페이지"
+                                title="마이페이지">
+                                {session.username ? `${session.username}님` : "마이페이지"}
+                            </Link>
                             {isAdmin && <Link className={styles.authAction} href="/admin">관리자</Link>}
                             <LogoutButton className={styles.authAction} />
                         </>
