@@ -9,21 +9,22 @@ export async function generateMetadata({ params }: PageProps<"/[board]">): Promi
     return boards.some(({ url }) => url === board) ? {} : { title: "404 | Blog" };
 }
 
-export default function BoardPage({ params }: PageProps<"/[board]">) {
+export default function BoardPage({ params, searchParams }: PageProps<"/[board]">) {
     return (
         <Suspense fallback={null}>
-            <BoardFeed params={params} />
+            <BoardFeed params={params} searchParams={searchParams} />
         </Suspense>
     );
 }
 
-async function BoardFeed({ params }: Pick<PageProps<"/[board]">, "params">) {
-    const [{ board: slug }, boards] = await Promise.all([params, new BoardRepository().findVisible()]);
+async function BoardFeed({ params, searchParams }: PageProps<"/[board]">) {
+    const [{ board: slug }, { page }, boards] = await Promise.all([params, searchParams, new BoardRepository().findVisible()]);
     const board = boards.find(({ url }) => url === slug);
 
     if (!board) {
         notFound();
     }
 
-    return <PostFeed board={board} />;
+    const requestedPage = typeof page === "string" && /^[1-9][0-9]*$/.test(page) ? Number(page) : 1;
+    return <PostFeed board={board} page={Number.isSafeInteger(requestedPage) ? requestedPage : 1} />;
 }

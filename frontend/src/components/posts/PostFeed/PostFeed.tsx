@@ -2,17 +2,21 @@ import Link from "next/link";
 import Profile from "@/components/profile/Profile";
 import type { Board } from "@/lib/board/domain/Boards";
 import BoardRepository from "@/lib/board/repository/BoardRepository";
-import { getPostExcerpt } from "@/lib/post/postContent";
-import { findVisiblePosts } from "@/lib/post/repository/PostRepository";
+import { getHomePostPage, toPostCard } from "@/lib/post/postFeedData";
+import { findVisibleBoardPostPage } from "@/lib/post/repository/PostRepository";
 import { getPostEditorUser } from "@/lib/user/service/UserService";
 import PostCard from "../PostCard/PostCard";
 import BoardNavigation from "./BoardNavigation";
+import BoardPagination from "./BoardPagination";
+import InfinitePostList from "./InfinitePostList";
 import styles from "./PostFeed.module.css";
 
-export default async function PostFeed({ board }: { board?: Board }) {
+export default async function PostFeed({ board, page = 1 }: { board?: Board; page?: number }) {
     const repository = new BoardRepository();
-    const [boards, visiblePosts, editorUser] = await Promise.all([
-        repository.findVisible(), findVisiblePosts(board?.id),
+    const [boards, boardPage, homePage, editorUser] = await Promise.all([
+        repository.findVisible(),
+        board ? findVisibleBoardPostPage(board.id, page, 12) : null,
+        board ? null : getHomePostPage(),
         getPostEditorUser(),
     ]);
     const posts = (
@@ -26,20 +30,18 @@ export default async function PostFeed({ board }: { board?: Board }) {
                     </Link>
                 )}
             </div>
-            {visiblePosts.length ? (
-                <div className={board ? styles.boardGrid : styles.postList}>
-                    {visiblePosts.map(({ id, boardName, boardUrl, isBoardPublic, title, content }) => (
-                        <PostCard
-                            key={id}
-                            href={`/${encodeURIComponent(boardUrl ?? "")}/${id}`}
-                            boardName={boardName ?? boardUrl ?? ""}
-                            isBoardPublic={isBoardPublic}
-                            title={title}
-                            excerpt={getPostExcerpt(content)}
-                        />
-                    ))}
-                </div>
-            ) : <p>아직 작성된 글이 없습니다.</p>}
+            {board?.url && boardPage && boardPage.rows.length > 0 && (
+                <>
+                    <div className={styles.boardGrid}>
+                        {boardPage.rows.map(toPostCard).map(({ id, ...card }) => <PostCard key={id} {...card} />)}
+                    </div>
+                    <BoardPagination boardUrl={board.url} currentPage={boardPage.currentPage} pageCount={boardPage.pageCount} />
+                </>
+            )}
+            {homePage && homePage.cards.length > 0 && (
+                <InfinitePostList key={homePage.cards.map(({ id }) => id).join(",")} initial={homePage} />
+            )}
+            {!boardPage?.rows.length && !homePage?.cards.length && <p>아직 작성된 글이 없습니다.</p>}
         </section>
     );
 

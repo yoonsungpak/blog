@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, isNull, ne } from "drizzle-orm";
+import { and, count, desc, eq, isNull, ne } from "drizzle-orm";
 import { cache } from "react";
 import { boards } from "@/lib/board/domain/Boards";
 import { canViewPrivateBoards } from "@/lib/board/repository/BoardRepository";
@@ -19,18 +19,44 @@ const fields = {
     isBoardPublic: boards.isPublic,
 };
 
-export async function findVisiblePosts(boardId?: number) {
+function visiblePostFilter(includePrivate: boolean) {
+    return and(
+        includePrivate ? undefined : eq(boards.isPublic, true),
+        ne(boards.url, ""),
+        isNull(posts.deletedAt),
+    );
+}
+
+export async function findVisiblePostBatch(limit: number) {
     const includePrivate = await canViewPrivateBoards();
+
     return getDb().select(fields).from(posts)
         .innerJoin(boards, eq(posts.boardId, boards.id))
-        .where(and(
-            boardId === undefined ? undefined : eq(posts.boardId, boardId),
-            includePrivate ? undefined : eq(boards.isPublic, true),
-            ne(boards.url, ""),
-            isNull(posts.deletedAt),
-        ))
+        .where(visiblePostFilter(includePrivate))
         .orderBy(desc(posts.createdAt), desc(posts.id))
+        .limit(limit)
         .all();
+}
+
+export async function findVisibleBoardPostPage(boardId: number, page: number, pageSize: number) {
+    const includePrivate = await canViewPrivateBoards();
+    const db = getDb();
+    const filter = and(visiblePostFilter(includePrivate), eq(posts.boardId, boardId));
+    const { total = 0 } = db.select({ total: count() }).from(posts)
+        .innerJoin(boards, eq(posts.boardId, boards.id))
+        .where(filter)
+        .get() ?? {};
+    const pageCount = Math.max(1, Math.ceil(total / pageSize));
+    const currentPage = Math.min(page, pageCount);
+    const rows = db.select(fields).from(posts)
+        .innerJoin(boards, eq(posts.boardId, boards.id))
+        .where(filter)
+        .orderBy(desc(posts.createdAt), desc(posts.id))
+        .limit(pageSize)
+        .offset((currentPage - 1) * pageSize)
+        .all();
+
+    return { rows, currentPage, pageCount };
 }
 
 export const findVisiblePost = cache(async (boardUrl: string, slug: string) => {
