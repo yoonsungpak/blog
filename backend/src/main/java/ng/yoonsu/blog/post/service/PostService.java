@@ -12,15 +12,21 @@ import ng.yoonsu.blog.common.exception.BusinessException;
 import ng.yoonsu.blog.common.exception.CommonErrorCode;
 import ng.yoonsu.blog.post.domain.Post;
 import ng.yoonsu.blog.post.dto.create.CreatePostRequestDto;
+import ng.yoonsu.blog.post.dto.get.GetPostListRequestDto;
+import ng.yoonsu.blog.post.dto.get.GetPostListResponseDto;
+import ng.yoonsu.blog.post.dto.get.GetPostListResponseDto.PostSummary;
 import ng.yoonsu.blog.post.repository.PostRepository;
 import ng.yoonsu.blog.user.exception.UserErrorCode;
 import ng.yoonsu.blog.user.repository.UserRepository;
 import org.owasp.html.HtmlPolicyBuilder;
 import org.owasp.html.PolicyFactory;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 @Service
 public class PostService {
+
+    private static final int POST_LIST_SIZE = 10;
 
     private static final Pattern TEXT_STYLE = Pattern.compile(
             "(?:font-size\\s*:\\s*(?:12|14|16|18|20|24|28|32)px|"
@@ -108,5 +114,26 @@ public class PostService {
 
         Post post = new Post(user, board, request.title(), content);
         postRepository.save(post);
+    }
+
+    public GetPostListResponseDto getPostList(GetPostListRequestDto request) {
+        long lastPostId;
+        try {
+            lastPostId = Long.parseLong(request.rawLastPostId());
+        } catch (NumberFormatException e) {
+            throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+        }
+        if (lastPostId < 1) {
+            throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+        }
+
+        var posts = postRepository.findByIdGreaterThanAndDeletedAtIsNullAndBoard_UrlNotAndBoard_IsPublicTrueOrderByIdAsc(
+                lastPostId, "", PageRequest.of(0, POST_LIST_SIZE));
+        var summaries = posts.map(post -> {
+            var board = post.getBoard();
+            return new PostSummary(
+                    post.getId(), post.getTitle(), post.getContent(), post.getCreatedAt(), board.getUrl(), board.getName());
+        });
+        return new GetPostListResponseDto(summaries.getContent(), summaries.hasNext());
     }
 }

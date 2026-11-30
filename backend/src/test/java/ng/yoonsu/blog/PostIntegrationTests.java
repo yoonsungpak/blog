@@ -3,6 +3,7 @@ package ng.yoonsu.blog;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
+import java.util.ArrayList;
 import ng.yoonsu.blog.board.domain.Board;
 import ng.yoonsu.blog.board.repository.BoardRepository;
 import ng.yoonsu.blog.post.domain.Post;
@@ -27,7 +28,9 @@ import org.springframework.web.context.WebApplicationContext;
 
 import static ng.yoonsu.blog.ApiIntegrationTestSupport.loggedInAs;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -62,6 +65,62 @@ class PostIntegrationTests {
     void setUp() {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         board = boardRepository.save(new Board("게시판", "posts-test", "admin", true));
+    }
+
+    @Test
+    void anonymousUserListsOnlyPublicNonDeletedPostsAfterCursorInAscendingOrder() throws Exception {
+        var author = saveUser(Role.WRITER);
+        var privateBoard = boardRepository.save(new Board("비공개 게시판", "private-posts", "admin", false));
+        postRepository.save(new Post(null, board, "커서 이전 글", "본문"));
+        var cursor = postRepository.save(new Post(null, board, "커서 글", "본문"));
+        var publicIds = new ArrayList<Integer>();
+        for (int index = 0; index < 12; index++) {
+            var post = postRepository.save(new Post(author, board, "공개 글 " + index, "본문"));
+            publicIds.add(Math.toIntExact(post.getId()));
+        }
+        postRepository.save(new Post(null, privateBoard, "비공개 글", "본문"));
+        var deleted = postRepository.saveAndFlush(new Post(null, board, "삭제한 글", "본문"));
+        entityManager.createNativeQuery("update posts set deleted_at = :deletedAt where id = :id")
+                .setParameter("deletedAt", Instant.now().toEpochMilli())
+                .setParameter("id", deleted.getId())
+                .executeUpdate();
+        entityManager.clear();
+
+        mvc.perform(get("/api/posts").param("last_id", cursor.getId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.posts[*].id").value(contains(publicIds.subList(0, 10).toArray(Integer[]::new))))
+                .andExpect(jsonPath("$.data.hasNext").value(true))
+                .andExpect(jsonPath("$.data.posts[0].boardUrl").value(board.getUrl()))
+                .andExpect(jsonPath("$.data.posts[0].boardName").value(board.getName()))
+                .andExpect(jsonPath("$.data.posts[0].author").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.data.posts[0].authorId").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.data.posts[0].board").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.data.posts[0].boardId").doesNotHaveJsonPath());
+
+        mvc.perform(get("/api/posts").param("last_id", publicIds.get(9).toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.posts[*].id").value(contains(publicIds.subList(10, 12).toArray(Integer[]::new))))
+                .andExpect(jsonPath("$.data.hasNext").value(false));
+
+        mvc.perform(get("/api/posts").param("last_id", publicIds.get(11).toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.posts").isEmpty())
+                .andExpect(jsonPath("$.data.hasNext").value(false));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "abc", "0", "-1", "9223372036854775808"})
+    void invalidPostListCursorReturnsBadRequest(String cursor) throws Exception {
+        mvc.perform(get("/api/posts").param("last_id", cursor))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+    }
+
+    @Test
+    void missingPostListCursorReturnsBadRequest() throws Exception {
+        mvc.perform(get("/api/posts"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
     }
 
     @ParameterizedTest
