@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import authStyles from "@/components/auth/AuthForm.module.css";
 import LogoutButton from "@/components/auth/LogoutButton";
 import { getCurrentUser } from "@/lib/user/service/UserService";
+import AccountNicknameForm from "./AccountNicknameForm";
 import AccountPasswordModal from "./AccountPasswordModal";
 
 export const metadata: Metadata = { title: "마이페이지 | Blog" };
@@ -30,15 +31,7 @@ async function AccountProfile() {
                         <time dateTime={user.createdAt.toISOString()}>{joinedDate.format(user.createdAt)}</time>
                     </dd>
                 </dl>
-                <div className="border-top mt-3 pt-3">
-                    <label className="form-label small fw-semibold mb-1" htmlFor="mypage-nickname">닉네임 변경</label>
-                    <div className="input-group input-group-sm">
-                        <input id="mypage-nickname" name="nickname" className="form-control"
-                            autoComplete="nickname" aria-describedby="mypage-nickname-help" />
-                        <button className="btn btn-outline-secondary" type="button" disabled>저장</button>
-                    </div>
-                    <p id="mypage-nickname-help" className="form-text mb-0">닉네임 저장 기능은 아직 연결되지 않았습니다.</p>
-                </div>
+                <AccountNicknameForm nickname={user.nickname} />
             </div>
             <div className="mt-3 d-flex flex-wrap justify-content-end gap-2">
                 <AccountPasswordModal />
