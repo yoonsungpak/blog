@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { formatPostExcerpt, separatePostBlocks } from "@/lib/post/postExcerpt";
 import type { getHomePostPage } from "@/lib/post/postFeedData";
 import PostCard from "../PostCard/PostCard";
 import styles from "./PostFeed.module.css";
 
 type PostPage = Awaited<ReturnType<typeof getHomePostPage>>;
+type PostSummary = { id: number; title: string; content: string; boardUrl: string; boardName: string | null };
 
 export default function InfinitePostList({ initial }: { initial: PostPage }) {
     const [pages, setPages] = useState<PostPage[]>([]);
@@ -13,32 +15,50 @@ export default function InfinitePostList({ initial }: { initial: PostPage }) {
     const [error, setError] = useState(false);
     const inFlight = useRef(false);
     const sentinel = useRef<HTMLDivElement>(null);
-    const hasNext = (pages.at(-1) ?? initial).hasNext;
-    const nextPage = pages.length + 2;
+    const lastPage = pages.at(-1) ?? initial;
+    const hasNext = lastPage.hasNext;
+    const lastPostId = lastPage.cards.at(-1)?.id;
 
     const load = useCallback(async () => {
-        if (!hasNext || inFlight.current) return;
+        if (!hasNext || lastPostId === undefined || inFlight.current) return;
 
         inFlight.current = true;
         setLoading(true);
         setError(false);
         try {
-            const query = new URLSearchParams({ page: String(nextPage), limit: "5" });
+            const query = new URLSearchParams({ last_id: String(lastPostId) });
             const response = await fetch(`/api/posts?${query}`, { cache: "no-store" });
             if (!response.ok) throw new Error("글 목록 요청에 실패했습니다.");
 
-            const { data } = await response.json() as { data?: PostPage };
-            if (!data || !Array.isArray(data.cards) || typeof data.hasNext !== "boolean") {
+            const { data } = await response.json() as { data?: { posts: PostSummary[]; hasNext: boolean } };
+            if (!data || !Array.isArray(data.posts) || typeof data.hasNext !== "boolean") {
                 throw new Error("글 목록 응답 형식이 올바르지 않습니다.");
             }
-            setPages((current) => [...current, data]);
+            if ((data.hasNext && !data.posts.length) || data.posts.some(({ id }, index) =>
+                !Number.isSafeInteger(id) || id <= (index === 0 ? lastPostId : data.posts[index - 1].id),
+            )) {
+                throw new Error("다음 글 목록 위치가 올바르지 않습니다.");
+            }
+            const template = document.createElement("template");
+            const cards = data.posts.map(({ id, title, content, boardUrl, boardName }) => {
+                template.innerHTML = separatePostBlocks(content);
+                return {
+                    id,
+                    title,
+                    href: `/${encodeURIComponent(boardUrl)}/${id}`,
+                    boardName: boardName ?? boardUrl,
+                    isBoardPublic: true,
+                    excerpt: formatPostExcerpt(template.content.textContent ?? ""),
+                };
+            });
+            setPages((current) => [...current, { cards, hasNext: data.hasNext }]);
         } catch {
             setError(true);
         } finally {
             inFlight.current = false;
             setLoading(false);
         }
-    }, [hasNext, nextPage]);
+    }, [hasNext, lastPostId]);
 
     useEffect(() => {
         const target = sentinel.current;

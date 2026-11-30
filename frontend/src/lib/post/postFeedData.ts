@@ -1,11 +1,11 @@
 import "server-only";
 import { getPostExcerpt } from "./postContent";
-import { findVisiblePostBatch } from "./repository/PostRepository";
+import { findPublicPostBatch } from "./repository/PostRepository";
 
 const homePageSize = 5;
 
 export function toPostCard({ id, boardName, boardUrl, isBoardPublic, title, content }:
-    Awaited<ReturnType<typeof findVisiblePostBatch>>[number]) {
+    Awaited<ReturnType<typeof findPublicPostBatch>>[number]) {
     return {
         id,
         href: `/${encodeURIComponent(boardUrl ?? "")}/${id}`,
@@ -17,7 +17,7 @@ export function toPostCard({ id, boardName, boardUrl, isBoardPublic, title, cont
 }
 
 export async function getHomePostPage() {
-    const rows = await findVisiblePostBatch(homePageSize + 1);
+    const rows = await findPublicPostBatch(homePageSize + 1);
     return {
         cards: rows.slice(0, homePageSize).map(toPostCard),
         hasNext: rows.length > homePageSize,

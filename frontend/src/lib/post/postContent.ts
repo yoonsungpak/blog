@@ -2,6 +2,7 @@ import "server-only";
 import { decodeHTML } from "entities";
 import sanitizeHtml from "sanitize-html";
 import { isPostImageSource } from "./imageSource";
+import { formatPostExcerpt, separatePostBlocks } from "./postExcerpt";
 import { postTextStyles } from "./textStyles";
 
 export function sanitizePostContent(content: string) {
@@ -25,10 +26,6 @@ export function sanitizePostContent(content: string) {
 }
 
 export function getPostExcerpt(content: string) {
-    const separated = content.replace(/<\/(?:p|h2|h3|li|blockquote|pre)>|<br\s*\/?>/gi, "$& ");
-    const text = decodeHTML(sanitizeHtml(separated, { allowedTags: [], allowedAttributes: {} }))
-        .replace(/\s+/g, " ")
-        .trim();
-    const characters = Array.from(text);
-    return characters.length > 160 ? `${characters.slice(0, 160).join("")}…` : text;
+    const text = decodeHTML(sanitizeHtml(separatePostBlocks(content), { allowedTags: [], allowedAttributes: {} }));
+    return formatPostExcerpt(text);
 }

@@ -27,13 +27,11 @@ function visiblePostFilter(includePrivate: boolean) {
     );
 }
 
-export async function findVisiblePostBatch(limit: number) {
-    const includePrivate = await canViewPrivateBoards();
-
+export async function findPublicPostBatch(limit: number) {
     return getDb().select(fields).from(posts)
         .innerJoin(boards, eq(posts.boardId, boards.id))
-        .where(visiblePostFilter(includePrivate))
-        .orderBy(desc(posts.createdAt), desc(posts.id))
+        .where(visiblePostFilter(false))
+        .orderBy(posts.id)
         .limit(limit)
         .all();
 }
