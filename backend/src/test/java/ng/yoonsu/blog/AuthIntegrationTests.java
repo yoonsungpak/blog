@@ -12,7 +12,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -71,6 +73,31 @@ class AuthIntegrationTests extends ApiIntegrationTestSupport {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
                 .andExpect(jsonPath("$.message").value("아이디는 영문, 숫자, 언더바(_)으로 구성된 4~12자리여야 합니다."));
+    }
+
+    @Test
+    void registrationStoresTrimmedNicknameIndependentlyOfUsername() throws Exception {
+        when(userRepository.existsUserByNickname("tester")).thenReturn(true);
+
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"username":"tester","password":"test_password","nickname":" 새 닉네임 "}
+                                """))
+                .andExpect(status().isCreated());
+        verify(userRepository).save(argThat(account ->
+                "tester".equals(account.getUsername()) && "새 닉네임".equals(account.getNickname())));
+    }
+
+    @Test
+    void registrationRejectsDuplicateNickname() throws Exception {
+        when(userRepository.existsUserByNickname("이미 사용 중")).thenReturn(true);
+
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"username":"tester","password":"test_password","nickname":" 이미 사용 중 "}
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("DUPLICATE_NICKNAME"));
     }
 
     @Test

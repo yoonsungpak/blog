@@ -29,17 +29,23 @@ public class UserService {
     public RegisterResponseDto register(RegisterRequestDto request) {
         String username = request.username();
         String password = request.password();
+        String nickname = request.nickname() == null ? username : request.nickname().strip();
+
+        if (nickname.isBlank()) {
+            throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+        }
 
         boolean exists = userRepository.existsUserByUsername(username);
         if (exists) {
             throw new BusinessException(UserErrorCode.DUPLICATE_USERNAME);
         }
-        if (userRepository.existsUserByNickname(username)) {
+        if (userRepository.existsUserByNickname(nickname)) {
             throw new BusinessException(UserErrorCode.DUPLICATE_NICKNAME);
         }
 
         var hashed = passwordEncoder.encode(password);
         var user = new User(username, hashed);
+        user.setNickname(nickname);
         userRepository.save(user);
 
         return new RegisterResponseDto(user.getUsername());

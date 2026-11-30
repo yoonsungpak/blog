@@ -2,6 +2,7 @@ package ng.yoonsu.blog.auth.dto.register;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 
 public record RegisterRequestDto(
         @NotBlank(message = "아이디를 입력해 주세요.")
@@ -16,5 +17,8 @@ public record RegisterRequestDto(
                 regexp = "^[a-zA-Z0-9_]{10,50}$",
                 message = "비밀번호는 영문, 숫자, 언더바(_)로 구성된 10~50자리여야 합니다."
         )
-        String password
+        String password,
+
+        @Size(max = 255, message = "닉네임은 255자 이하여야 합니다.")
+        String nickname
 ) {}
