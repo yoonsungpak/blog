@@ -44,11 +44,13 @@ export const getSessionBySid = cache(async (sid?: string) => {
             await connecting;
         }
 
-        const [creationTime, userId, username] = await binaryRedis.hmGet(
-            `${sessionNamespace}:sessions:${sessionId}`,
-            ["creationTime", "sessionAttr:userId", "sessionAttr:username"]
-        );
-        return creationTime ? {
+        const sessionKey = `${sessionNamespace}:sessions:`;
+        // Indexed Spring sessions retain their hash briefly after expiry or logout.
+        const [active, [userId, username]] = await Promise.all([
+            redis.exists(`${sessionKey}expires:${sessionId}`),
+            binaryRedis.hmGet(`${sessionKey}${sessionId}`, ["sessionAttr:userId", "sessionAttr:username"]),
+        ]);
+        return active && userId ? {
             userId: readSessionString(userId),
             username: readSessionString(username),
         } : null;

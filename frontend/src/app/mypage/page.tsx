@@ -6,6 +6,7 @@ import LogoutButton from "@/components/auth/LogoutButton";
 import { getCurrentUser } from "@/lib/user/service/UserService";
 import AccountNicknameForm from "./AccountNicknameForm";
 import AccountPasswordModal from "./AccountPasswordModal";
+import AccountWithdrawalModal from "./AccountWithdrawalModal";
 
 export const metadata: Metadata = { title: "마이페이지" };
 
@@ -36,6 +37,7 @@ async function AccountProfile() {
             <div className="mt-3 d-flex flex-wrap justify-content-end gap-2">
                 <AccountPasswordModal />
                 <LogoutButton className="btn btn-sm btn-outline-secondary rounded-3" />
+                <AccountWithdrawalModal />
             </div>
         </section>
     );

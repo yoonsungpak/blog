@@ -1,9 +1,11 @@
 package ng.yoonsu.blog.user.service;
 
+import java.time.Instant;
 import jakarta.transaction.Transactional;
 import ng.yoonsu.blog.auth.dto.register.RegisterRequestDto;
 import ng.yoonsu.blog.auth.dto.register.RegisterResponseDto;
 import ng.yoonsu.blog.auth.security.AuthenticatedUser;
+import ng.yoonsu.blog.auth.service.UserSessionService;
 import ng.yoonsu.blog.common.exception.BusinessException;
 import ng.yoonsu.blog.common.exception.CommonErrorCode;
 import ng.yoonsu.blog.user.domain.Role;
@@ -19,10 +21,12 @@ import org.springframework.stereotype.Service;
 public class UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final UserSessionService userSessionService;
 
-    UserService(UserRepository userRepository, PasswordEncoder passwordEncoder) {
+    UserService(UserRepository userRepository, PasswordEncoder passwordEncoder, UserSessionService userSessionService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
+        this.userSessionService = userSessionService;
     }
 
     @Transactional
@@ -73,10 +77,22 @@ public class UserService {
     }
 
     @Transactional
+    public void withdraw(String userId, String password, String currentSessionId) {
+        var user = getUserById(userId);
+        if (!passwordEncoder.matches(password, user.getPassword())) {
+            throw new BusinessException(UserErrorCode.INVALID_PASSWORD);
+        }
+
+        user.setDeletedAt(Instant.now());
+        userSessionService.revokeOtherSessions(user.getUsername(), currentSessionId);
+    }
+
+    @Transactional
     public UpdateUserResponseDto update(
             String userId,
             UpdateUserRequestDto request,
-            AuthenticatedUser authenticatedUser
+            AuthenticatedUser authenticatedUser,
+            String currentSessionId
     ) {
         var requestUser = userRepository.findByIdAndDeletedAtIsNull(authenticatedUser.userId())
                 .orElseThrow(() -> new BusinessException(UserErrorCode.INVALID_USER));
@@ -126,6 +142,9 @@ public class UserService {
             }
         }
 
+        if (selfUpdate && newPassword != null) {
+            userSessionService.revokeOtherSessions(requestUser.getUsername(), currentSessionId);
+        }
         return new UpdateUserResponseDto(true);
     }
 }

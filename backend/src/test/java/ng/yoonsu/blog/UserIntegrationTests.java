@@ -1,16 +1,21 @@
 package ng.yoonsu.blog;
 
 import java.util.Optional;
+import ng.yoonsu.blog.auth.service.UserSessionService;
 import ng.yoonsu.blog.user.domain.Role;
 import ng.yoonsu.blog.user.domain.User;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -20,6 +25,37 @@ class UserIntegrationTests extends ApiIntegrationTestSupport {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @MockitoBean
+    private UserSessionService userSessionService;
+
+    @Test
+    void withdrawalRequiresAuthenticationAndCurrentPassword() throws Exception {
+        var actor = new User("actor", passwordEncoder.encode("current_password"));
+        when(userRepository.findByIdAndDeletedAtIsNull("actor")).thenReturn(Optional.of(actor));
+        var endpoint = "/api/users/me";
+        var session = new MockHttpSession();
+
+        mvc.perform(delete(endpoint).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"password\":\"current_password\"}"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(delete(endpoint).session(session).with(loggedInAs("actor"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"wrong_password\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_PASSWORD"));
+
+        assertThat(actor.getDeletedAt()).isNull();
+        assertThat(session.isInvalid()).isFalse();
+        verifyNoInteractions(userSessionService);
+
+        mvc.perform(delete(endpoint).session(session).with(loggedInAs("actor"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"current_password\"}"))
+                .andExpect(status().isNoContent());
+
+        assertThat(actor.getDeletedAt()).isNotNull();
+        verify(userSessionService).revokeOtherSessions("actor", session.getId());
+        assertThat(session.isInvalid()).isTrue();
+    }
 
     @Test
     void anonymousUserCannotAccessAdminUpdate() throws Exception {
@@ -68,7 +104,8 @@ class UserIntegrationTests extends ApiIntegrationTestSupport {
         var actor = new User("actor", passwordEncoder.encode("old_password"));
         when(userRepository.findByIdAndDeletedAtIsNull("actor")).thenReturn(Optional.of(actor));
 
-        mvc.perform(patch("/api/users/me").with(loggedInAs("actor"))
+        var currentSession = new MockHttpSession();
+        mvc.perform(patch("/api/users/me").session(currentSession).with(loggedInAs("actor"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"nickname":" 새 닉네임 ","oldPassword":"old_password","password":"new_password"}
@@ -78,6 +115,7 @@ class UserIntegrationTests extends ApiIntegrationTestSupport {
 
         assertThat(actor.getNickname()).isEqualTo("새 닉네임");
         assertThat(passwordEncoder.matches("new_password", actor.getPassword())).isTrue();
+        verify(userSessionService).revokeOtherSessions("actor", currentSession.getId());
     }
 
     @Test
