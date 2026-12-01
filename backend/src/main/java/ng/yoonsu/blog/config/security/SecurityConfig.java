@@ -2,6 +2,7 @@ package ng.yoonsu.blog.config.security;
 
 import ng.yoonsu.blog.auth.exception.AuthErrorCode;
 import ng.yoonsu.blog.common.exception.AuthenticationException;
+import ng.yoonsu.blog.common.exception.CommonErrorCode;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -57,7 +58,7 @@ public class SecurityConfig {
                         .accessDeniedHandler((request, response, e) ->
                                 resolver.resolveException(
                                         request, response, null,
-                                        new AuthenticationException(AuthErrorCode.ACCESS_DENIED)
+                                        new AuthenticationException(CommonErrorCode.ACCESS_DENIED)
                                 )
                         )
                 )

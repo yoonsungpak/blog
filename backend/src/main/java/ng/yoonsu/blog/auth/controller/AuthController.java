@@ -62,8 +62,8 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("isAnonymous()")
+    @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<RegisterResponseDto> register(@Valid @RequestBody RegisterRequestDto request,
             @RequestHeader(name = CaptchaVerifier.TOKEN_HEADER, required = false) String captchaToken) {
         captchaVerifier.verifyRegistration(captchaToken);

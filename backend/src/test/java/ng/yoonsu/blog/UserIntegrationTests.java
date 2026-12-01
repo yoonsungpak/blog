@@ -157,6 +157,18 @@ class UserIntegrationTests extends ApiIntegrationTestSupport {
     }
 
     @Test
+    void loggedInUserCannotLogInOrRegisterAgain() throws Exception {
+        for (String action : new String[]{"login", "register"}) {
+            mvc.perform(post("/api/auth/" + action).with(loggedInAs("actor"))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"username\":\"actor\",\"password\":\"test_password\"}"))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        }
+        verifyNoInteractions(userRepository);
+    }
+
+    @Test
     void registrationRejectsUsernameAlreadyUsedAsDefaultNickname() throws Exception {
         when(userRepository.existsUserByNickname("taken")).thenReturn(true);
 

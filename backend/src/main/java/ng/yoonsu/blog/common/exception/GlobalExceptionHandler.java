@@ -1,10 +1,10 @@
 package ng.yoonsu.blog.common.exception;
 
+import java.util.Map;
+import lombok.extern.slf4j.Slf4j;
 import ng.yoonsu.blog.auth.exception.AuthErrorCode;
 import ng.yoonsu.blog.common.response.ApiResponse;
 import org.jspecify.annotations.NonNull;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -15,15 +15,16 @@ import org.springframework.security.authentication.AuthenticationTrustResolver;
 import org.springframework.security.authentication.AuthenticationTrustResolverImpl;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.validation.ObjectError;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
-    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
     private final AuthenticationTrustResolver trustResolver = new AuthenticationTrustResolverImpl();
 
     @ExceptionHandler(BusinessException.class)
@@ -39,8 +40,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(AccessDeniedException.class)
     ResponseEntity<ApiResponse<Void>> handleAccessDenied() {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
-        AuthErrorCode error = trustResolver.isAuthenticated(authentication)
-                ? AuthErrorCode.ACCESS_DENIED
+        ErrorCode error = trustResolver.isAuthenticated(authentication)
+                ? CommonErrorCode.ACCESS_DENIED
                 : AuthErrorCode.UNAUTHENTICATED;
         return errorResponse(error);
     }
@@ -61,6 +62,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             body = ApiResponse.error(error.getCode(), message);
         } else if (exception instanceof HttpMessageNotReadableException) {
             body = errorBody(CommonErrorCode.INVALID_REQUEST_BODY);
+        } else if (exception instanceof HttpRequestMethodNotSupportedException unsupported) {
+            var error = CommonErrorCode.METHOD_NOT_ALLOWED;
+            var methods = unsupported.getSupportedMethods();
+            body = ApiResponse.error(error.getCode(), error.getMessage(),
+                    Map.of("allowedMethods", methods != null ? methods : new String[0]));
         }
         if (status.isSameCodeAs(HttpStatus.NOT_FOUND)) {
             body = errorBody(CommonErrorCode.NOT_FOUND);
