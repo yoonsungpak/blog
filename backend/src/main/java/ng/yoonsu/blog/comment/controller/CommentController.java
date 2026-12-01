@@ -8,6 +8,7 @@ import ng.yoonsu.blog.comment.dto.create.CreateCommentResponseDto;
 import ng.yoonsu.blog.comment.dto.get.GetCommentResponseDto;
 import ng.yoonsu.blog.comment.service.CommentService;
 import ng.yoonsu.blog.common.response.ApiResponse;
+import ng.yoonsu.blog.common.security.captcha.CaptchaVerifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -16,9 +17,11 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/boards/{boardSlug}/posts/{postId}/comments")
 public class CommentController {
     private final CommentService commentService;
+    private final CaptchaVerifier captchaVerifier;
 
-    public CommentController(CommentService commentService) {
+    public CommentController(CommentService commentService, CaptchaVerifier captchaVerifier) {
         this.commentService = commentService;
+        this.captchaVerifier = captchaVerifier;
     }
 
     @PostMapping
@@ -31,11 +34,16 @@ public class CommentController {
             @RequestBody @Valid
             CreateCommentRequestDto requestDto,
 
+            @RequestHeader(name = CaptchaVerifier.TOKEN_HEADER, required = false) String captchaToken,
+
             HttpServletRequest request,
 
             @AuthenticationPrincipal
             AuthenticatedUser authenticatedUser
     ) {
+        if (authenticatedUser == null) {
+            captchaVerifier.verifyTurnstile(captchaToken, "guest_comment");
+        }
         var response = commentService.create(boardSlug, postId, requestDto, request.getRemoteAddr(), authenticatedUser);
         return ApiResponse.ok("COMMENT_CREATED", response);
     }

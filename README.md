@@ -52,6 +52,16 @@ npm run dev
 
 프런트의 기본 SQLite 경로는 `frontend` 기준 `../database.db`입니다. 다른 파일을 쓰려면 프런트에 `SQLITE_DB_PATH`를 지정하고 백엔드의 JDBC URL도 같은 파일로 맞춥니다. 프런트의 기본 Redis 주소는 `redis://127.0.0.1:6379`이며 `REDIS_URL`로 변경할 수 있습니다. 두 서버는 같은 Redis와 세션 네임스페이스 `blog:session`을 사용해야 합니다.
 
+## 자동화 방지 확인
+
+회원가입에는 hCaptcha를, 로그인·글 등록·비회원 댓글 등록에는 Cloudflare Turnstile을 사용합니다. 제출할 때 검증을 실행하고 백엔드에서 발급처에 토큰을 확인합니다.
+
+- 프론트 빌드 환경에는 `NEXT_PUBLIC_HCAPTCHA_SITE_KEY`와 `NEXT_PUBLIC_TURNSTILE_SITE_KEY`를 설정합니다.
+- 백엔드 환경에는 `HCAPTCHA_SITE_KEY`, `HCAPTCHA_SECRET`, `TURNSTILE_SECRET`을 설정합니다. hCaptcha 사이트 키는 프론트와 같은 값을 사용합니다.
+- 운영 환경에서는 `CAPTCHA_REQUIRED=true`를 설정해 백엔드 비밀 키가 빠졌을 때 제출을 거절하도록 합니다. 로컬에서 키 없이 개발할 때는 기본 설정으로 실행할 수 있습니다.
+- Cloudflare에서 Turnstile 위젯 유형을 Managed로 설정하면 필요한 경우에만 방문자에게 상호작용을 요청합니다.
+- 로컬에서 검증 흐름을 시험하려면 `.env.example`의 공개 테스트 키를 사용하세요. 서버를 각각의 폴더에서 실행하는 경우 `NEXT_PUBLIC_*`는 `frontend/.env`에, 나머지는 `backend/.env`에 넣습니다. 운영 모드에서는 이 테스트 비밀 키가 거절됩니다.
+
 ## 첨부파일
 
 - `POST /api/attachments`는 파일 하나를 `multipart/form-data`로 받습니다. `file`에 파일을 담고 `isImage`로 이미지와 일반 파일을 구분합니다. 일반 첨부파일은 글당 최대 5개, 합계 50 MB입니다. 본문 이미지는 이 한도에서 제외되며 파일당 최대 10 MB입니다. 용량은 1 MB를 1,048,576바이트로 계산합니다.

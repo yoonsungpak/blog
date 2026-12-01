@@ -10,6 +10,7 @@ import ng.yoonsu.blog.auth.dto.register.RegisterRequestDto;
 import ng.yoonsu.blog.auth.dto.register.RegisterResponseDto;
 import ng.yoonsu.blog.auth.service.AuthService;
 import ng.yoonsu.blog.common.response.ApiResponse;
+import ng.yoonsu.blog.common.security.captcha.CaptchaVerifier;
 import ng.yoonsu.blog.user.service.UserService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -24,20 +25,25 @@ public class AuthController {
     private final AuthService authService;
     private final SecurityContextRepository securityContextRepository;
     private final UserService userService;
+    private final CaptchaVerifier captchaVerifier;
 
-    AuthController(AuthService authService, SecurityContextRepository securityContextRepository, UserService userService) {
+    AuthController(AuthService authService, SecurityContextRepository securityContextRepository, UserService userService,
+                   CaptchaVerifier captchaVerifier) {
         this.authService = authService;
         this.securityContextRepository = securityContextRepository;
         this.userService = userService;
+        this.captchaVerifier = captchaVerifier;
     }
 
     @PostMapping("/login")
     @PreAuthorize("isAnonymous()")
     public ApiResponse<LoginResponseDto> login(
             @Valid @RequestBody LoginRequestDto credentials,
+            @RequestHeader(name = CaptchaVerifier.TOKEN_HEADER, required = false) String captchaToken,
             HttpServletRequest request,
             HttpServletResponse response
     ) {
+        captchaVerifier.verifyTurnstile(captchaToken, "login");
         var user = authService.login(credentials);
         if (request.getSession(false) != null) {
             request.changeSessionId();
@@ -58,7 +64,9 @@ public class AuthController {
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("isAnonymous()")
-    public ApiResponse<RegisterResponseDto> register(@Valid @RequestBody RegisterRequestDto request) {
+    public ApiResponse<RegisterResponseDto> register(@Valid @RequestBody RegisterRequestDto request,
+            @RequestHeader(name = CaptchaVerifier.TOKEN_HEADER, required = false) String captchaToken) {
+        captchaVerifier.verifyRegistration(captchaToken);
         var dto = userService.register(request);
         return ApiResponse.ok("REGISTER_SUCCESS", dto);
     }

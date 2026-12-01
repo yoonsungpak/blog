@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import ng.yoonsu.blog.auth.security.AuthenticatedUser;
 import ng.yoonsu.blog.common.response.ApiResponse;
 import ng.yoonsu.blog.common.security.annotation.WriterOnly;
+import ng.yoonsu.blog.common.security.captcha.CaptchaVerifier;
 import ng.yoonsu.blog.post.dto.create.CreatePostRequestDto;
 import ng.yoonsu.blog.post.dto.get.GetPostListRequestDto;
 import ng.yoonsu.blog.post.dto.get.GetPostListResponseDto;
@@ -19,9 +20,11 @@ import org.springframework.web.bind.annotation.*;
 public class PostController {
 
     private final PostService postService;
+    private final CaptchaVerifier captchaVerifier;
 
-    public PostController(PostService postService) {
+    public PostController(PostService postService, CaptchaVerifier captchaVerifier) {
         this.postService = postService;
+        this.captchaVerifier = captchaVerifier;
     }
 
     @PostMapping({"/", ""})
@@ -32,9 +35,12 @@ public class PostController {
             @Valid @RequestBody
             CreatePostRequestDto request,
 
+            @RequestHeader(name = CaptchaVerifier.TOKEN_HEADER, required = false) String captchaToken,
+
             @AuthenticationPrincipal
             AuthenticatedUser authenticatedUser
     ) {
+        captchaVerifier.verifyTurnstile(captchaToken, "post_create");
         postService.create(request, authenticatedUser);
         return ApiResponse.ok("POST_CREATED");
     }

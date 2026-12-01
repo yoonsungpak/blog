@@ -1,15 +1,19 @@
 "use client";
 
-import { type SubmitEvent } from "react";
+import { type SubmitEvent, useRef, useState } from "react";
 import styles from "./AuthForm.module.css";
 import { useRouter } from "next/navigation";
 import { getSafeRedirect } from "./getSafeRedirect";
+import { CaptchaError, getSubmissionCaptchaHeaders } from "./submissionCaptcha";
 
 export default function RegisterForm() {
     const router = useRouter();
+    const captchaContainer = useRef<HTMLDivElement>(null);
+    const [pending, setPending] = useState(false);
 
     async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
         event.preventDefault();
+        if (pending) return;
 
         const data = new FormData(event.currentTarget);
         const username = String(data.get("username") ?? "").trim().toLowerCase();
@@ -33,12 +37,14 @@ export default function RegisterForm() {
             return alert("비밀번호 재확인이 일치하지 않습니다.");
         }
 
+        setPending(true);
         try {
             const res = await fetch("/api/auth/register", {
                 method: "POST",
                 redirect: "error",
                 headers: {
-                    "Content-Type": "application/json"
+                    "Content-Type": "application/json",
+                    ...await getSubmissionCaptchaHeaders(captchaContainer.current, "hcaptcha"),
                 },
                 body: JSON.stringify({
                     username: username,
@@ -51,8 +57,10 @@ export default function RegisterForm() {
                 const data = await res.json();
                 return alert(data.message);
             }
-        } catch {
-            return alert("회원가입 요청을 완료하지 못했습니다.");
+        } catch (error) {
+            return alert(error instanceof CaptchaError ? error.message : "회원가입 요청을 완료하지 못했습니다.");
+        } finally {
+            setPending(false);
         }
 
         alert("회원가입이 완료되었습니다.");
@@ -80,7 +88,16 @@ export default function RegisterForm() {
                 <label className="form-label" htmlFor="register-password-confirmation">비밀번호 재확인</label>
                 <input className="form-control" id="register-password-confirmation" name="passwordConfirmation" type="password" autoComplete="new-password" />
             </div>
-            <button className={`btn ${styles.submit}`} type="submit">회원가입</button>
+            <div ref={captchaContainer} />
+            {process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY && (
+                <p className="small text-body-secondary mb-0">
+                    회원가입에는 hCaptcha의 <a href="https://www.hcaptcha.com/privacy">개인정보 처리방침</a>과{" "}
+                    <a href="https://www.hcaptcha.com/terms">이용약관</a>이 적용됩니다.
+                </p>
+            )}
+            <button className={`btn ${styles.submit}`} type="submit" disabled={pending}>
+                {pending ? "확인 중…" : "회원가입"}
+            </button>
         </form>
     );
 }

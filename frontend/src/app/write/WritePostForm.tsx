@@ -5,6 +5,7 @@ import StarterKit from "@tiptap/starter-kit";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type SubmitEvent, useLayoutEffect, useRef, useState } from "react";
+import { CaptchaError, getSubmissionCaptchaHeaders } from "@/components/auth/submissionCaptcha";
 import PostBoardSelect, { type PostBoardOption } from "@/components/posts/PostBoardSelect";
 import PostEditorField from "@/components/posts/PostEditorField";
 import PostAttachmentInputs, {
@@ -49,6 +50,7 @@ export default function WritePostForm(props: WritePostFormProps) {
 
 function WritePostDraft({ boards, initialBoard }: WritePostFormProps) {
     const router = useRouter();
+    const captchaContainer = useRef<HTMLDivElement>(null);
     const cancelHref = initialBoard ? `/${encodeURIComponent(initialBoard.url)}` : "/";
     const [uploading, setUploading] = useState(false);
     const [error, setError] = useState("");
@@ -83,14 +85,16 @@ function WritePostDraft({ boards, initialBoard }: WritePostFormProps) {
         setError("");
         setSaving(true);
         try {
+            const attachmentPayload = attachments.getPayload(editor);
+            const captchaHeaders = await getSubmissionCaptchaHeaders(captchaContainer.current, "turnstile", "post_create");
             const response = await fetch("/api/posts", {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: { "Content-Type": "application/json", ...captchaHeaders },
                 body: JSON.stringify({
                     title,
                     content,
                     board_id: String(board.id),
-                    ...attachments.getPayload(editor),
+                    ...attachmentPayload,
                 }),
             });
             if (!response.ok) {
@@ -100,8 +104,8 @@ function WritePostDraft({ boards, initialBoard }: WritePostFormProps) {
             }
             router.replace(`/${encodeURIComponent(board.url)}`);
             router.refresh();
-        } catch {
-            setError("서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+        } catch (error) {
+            setError(error instanceof CaptchaError ? error.message : "서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.");
         } finally {
             setSaving(false);
         }
@@ -127,6 +131,7 @@ function WritePostDraft({ boards, initialBoard }: WritePostFormProps) {
                     onUploadingChange={setUploading}
                     {...attachments.inputProps}
                 />
+                <div ref={captchaContainer} />
                 {error && <p role="alert" className="text-danger mb-0">{error}</p>}
                 <div className="d-flex justify-content-end gap-2">
                     <Link href={cancelHref} className="btn btn-outline-secondary">취소</Link>

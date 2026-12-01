@@ -37,4 +37,7 @@ dependencies {
 
 tasks.named('test') {
 	useJUnitPlatform()
+	systemProperty 'blog.captcha.hcaptcha-secret', ''
+	systemProperty 'blog.captcha.turnstile-secret', ''
+	systemProperty 'blog.captcha.required', 'false'
 }

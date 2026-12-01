@@ -1,6 +1,7 @@
 "use client";
 
-import { type SubmitEvent, useEffect, useId, useState } from "react";
+import { type SubmitEvent, useEffect, useId, useRef, useState } from "react";
+import { CaptchaError, getSubmissionCaptchaHeaders } from "@/components/auth/submissionCaptcha";
 import { formatExactPostTime, formatRelativePostTime } from "@/lib/post/postTime";
 import styles from "./PostComments.module.css";
 
@@ -77,6 +78,7 @@ function CommentComposer({ endpoint, signedIn, parentId, onPosted, onCancel }: {
     onCancel?: () => void;
 }) {
     const fieldId = useId();
+    const captchaContainer = useRef<HTMLDivElement>(null);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState("");
     const label = parentId === undefined ? "댓글" : "대댓글";
@@ -100,7 +102,7 @@ function CommentComposer({ endpoint, signedIn, parentId, onPosted, onCancel }: {
             const response = await fetch(endpoint, {
                 method: "POST",
                 redirect: "error",
-                headers: { "Content-Type": "application/json" },
+                headers: { "Content-Type": "application/json", ...(!signedIn && await getSubmissionCaptchaHeaders(captchaContainer.current, "turnstile", "guest_comment")) },
                 body: JSON.stringify({
                     content,
                     ...(parentId !== undefined && { parent_id: String(parentId) }),
@@ -114,8 +116,8 @@ function CommentComposer({ endpoint, signedIn, parentId, onPosted, onCancel }: {
             }
             form.reset();
             onPosted();
-        } catch {
-            setError("서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+        } catch (error) {
+            setError(error instanceof CaptchaError ? error.message : "서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.");
         } finally {
             setPending(false);
         }
@@ -142,6 +144,7 @@ function CommentComposer({ endpoint, signedIn, parentId, onPosted, onCancel }: {
                     <textarea className="form-control" id={`${fieldId}-content`} name="content" rows={3} maxLength={255} required />
                 </div>
             </fieldset>
+            {!signedIn && <div ref={captchaContainer} />}
             {error && <p className="small text-danger mb-0" role="alert">{error}</p>}
             <div className="d-flex justify-content-end gap-2">
                 {onCancel && <button className="btn btn-sm btn-outline-secondary" type="button"
