@@ -50,6 +50,8 @@ npm run dev
 
 브라우저에서 [localhost:3000](http://localhost:3000)을 엽니다. Next.js는 `/api/*` 요청을 `localhost:3001`로 전달합니다. [`/api/health`](http://localhost:3000/api/health)에서 백엔드 연결을 확인할 수 있습니다.
 
+프런트엔드 포트를 바꾸려면 저장소 루트의 `.env` 또는 `frontend/.env`에 `FRONTEND_PORT=3100`처럼 지정하세요. `npm run dev`와 `npm run start`에 모두 적용됩니다. 우선순위는 명령줄의 `--port`, 실행 환경의 `FRONTEND_PORT`와 `PORT`, `frontend/.env`, 루트 `.env`, 기본값 `3000` 순입니다.
+
 프런트의 기본 SQLite 경로는 `frontend` 기준 `../database.db`입니다. 다른 파일을 쓰려면 프런트에 `SQLITE_DB_PATH`를 지정하고 백엔드의 JDBC URL도 같은 파일로 맞춥니다. 프런트의 기본 Redis 주소는 `redis://127.0.0.1:6379`이며 `REDIS_URL`로 변경할 수 있습니다. 두 서버는 같은 Redis와 세션 네임스페이스 `blog:session`을 사용해야 합니다.
 
 ## 자동화 방지 확인
