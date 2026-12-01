@@ -1,13 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isPostImageSource } from "@/lib/post/imageSource";
 import { formatPostExcerpt, separatePostBlocks } from "@/lib/post/postExcerpt";
 import type { getHomePostPage } from "@/lib/post/postFeedData";
 import PostCard from "../PostCard/PostCard";
 import styles from "./PostFeed.module.css";
 
 type PostPage = Awaited<ReturnType<typeof getHomePostPage>>;
-type PostSummary = { id: number; title: string; content: string; boardUrl: string; boardName: string | null };
+type PostSummary = {
+    id: number;
+    title: string;
+    content: string;
+    boardUrl: string;
+    boardName: string | null;
+    coverImageId?: string | null;
+};
 
 export default function InfinitePostList({ initial }: { initial: PostPage }) {
     const [pages, setPages] = useState<PostPage[]>([]);
@@ -40,8 +48,11 @@ export default function InfinitePostList({ initial }: { initial: PostPage }) {
                 throw new Error("다음 글 목록 위치가 올바르지 않습니다.");
             }
             const template = document.createElement("template");
-            const cards = data.posts.map(({ id, title, content, boardUrl, boardName }) => {
+            const cards = data.posts.map(({ id, title, content, boardUrl, boardName, coverImageId }) => {
                 template.innerHTML = separatePostBlocks(content);
+                const imageUrl = coverImageId ? `/api/attachments/${coverImageId}`
+                    : Array.from(template.content.querySelectorAll("img[src]"), (image) => image.getAttribute("src") ?? "")
+                        .find((source) => source && isPostImageSource(source));
                 return {
                     id,
                     title,
@@ -49,6 +60,7 @@ export default function InfinitePostList({ initial }: { initial: PostPage }) {
                     boardName: boardName ?? boardUrl,
                     isBoardPublic: true,
                     excerpt: formatPostExcerpt(template.content.textContent ?? ""),
+                    imageUrl,
                 };
             });
             setPages((current) => [...current, { cards, hasNext: data.hasNext }]);
@@ -74,7 +86,8 @@ export default function InfinitePostList({ initial }: { initial: PostPage }) {
     return (
         <>
             <div className={styles.postList}>
-                {[initial, ...pages].flatMap(({ cards }) => cards.map(({ id, ...card }) => <PostCard key={id} {...card} />))}
+                {[initial, ...pages].flatMap(({ cards }) =>
+                    cards.map(({ id, ...card }) => <PostCard key={id} {...card} coverAbove />))}
             </div>
             {hasNext && (
                 <div className="text-center mt-3" ref={sentinel}>

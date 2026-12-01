@@ -19,6 +19,8 @@ const fields = {
     isBoardPublic: boards.isPublic,
 };
 
+const feedFields = { ...fields, coverImageId: posts.coverImageId };
+
 function visiblePostFilter(includePrivate: boolean) {
     return and(
         includePrivate ? undefined : eq(boards.isPublic, true),
@@ -28,7 +30,7 @@ function visiblePostFilter(includePrivate: boolean) {
 }
 
 export async function findPublicPostBatch(limit: number) {
-    return getDb().select(fields).from(posts)
+    return getDb().select(feedFields).from(posts)
         .innerJoin(boards, eq(posts.boardId, boards.id))
         .where(visiblePostFilter(false))
         .orderBy(posts.id)
@@ -46,7 +48,7 @@ export async function findVisibleBoardPostPage(boardId: number, page: number, pa
         .get() ?? {};
     const pageCount = Math.max(1, Math.ceil(total / pageSize));
     const currentPage = Math.min(page, pageCount);
-    const rows = db.select(fields).from(posts)
+    const rows = db.select(feedFields).from(posts)
         .innerJoin(boards, eq(posts.boardId, boards.id))
         .where(filter)
         .orderBy(desc(posts.createdAt), desc(posts.id))

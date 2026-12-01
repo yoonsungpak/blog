@@ -10,6 +10,7 @@ public record GetPostListResponseDto(List<PostSummary> posts, boolean hasNext) {
             String content,
             Instant createdAt,
             String boardUrl,
-            String boardName
+            String boardName,
+            String coverImageId
     ) {}
 }

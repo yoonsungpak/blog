@@ -3,6 +3,40 @@
     border-block: 1px solid #e3e6e1;
 }
 
+.sideBySide {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.cover {
+    position: relative;
+    width: 100%;
+    height: clamp(9rem, 25vw, 17rem);
+    margin-bottom: 1rem;
+    overflow: hidden;
+    border-radius: 0.375rem;
+}
+
+.cover img {
+    object-fit: cover;
+}
+
+.postBody {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.thumbnail {
+    flex: none;
+    align-self: start;
+    width: clamp(4rem, 20%, 8rem);
+    height: auto;
+    aspect-ratio: 4 / 3;
+    border-radius: 0.5rem;
+    object-fit: cover;
+}
+
 .postRow:focus-within h2 a,
 .postRow:hover h2 a {
     color: var(--accent-text);

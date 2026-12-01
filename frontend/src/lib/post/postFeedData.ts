@@ -1,10 +1,10 @@
 import "server-only";
-import { getPostExcerpt } from "./postContent";
+import { getFirstPostImage, getPostExcerpt } from "./postContent";
 import { findPublicPostBatch } from "./repository/PostRepository";
 
 const homePageSize = 5;
 
-export function toPostCard({ id, boardName, boardUrl, isBoardPublic, title, content }:
+export function toPostCard({ id, boardName, boardUrl, isBoardPublic, title, content, coverImageId }:
     Awaited<ReturnType<typeof findPublicPostBatch>>[number]) {
     return {
         id,
@@ -13,6 +13,7 @@ export function toPostCard({ id, boardName, boardUrl, isBoardPublic, title, cont
         isBoardPublic,
         title,
         excerpt: getPostExcerpt(content),
+        imageUrl: coverImageId ? `/api/attachments/${coverImageId}` : getFirstPostImage(content),
     };
 }
 

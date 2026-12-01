@@ -35,3 +35,16 @@ export function getPostExcerpt(content: string) {
     const text = decodeHTML(sanitizeHtml(separatePostBlocks(content), { allowedTags: [], allowedAttributes: {} }));
     return formatPostExcerpt(text);
 }
+
+export function getFirstPostImage(content: string) {
+    let source: string | undefined;
+    sanitizeHtml(content, {
+        allowedTags: [],
+        onOpenTag(tag, attributes) {
+            if (!source && tag === "img" && attributes.src && isPostImageSource(attributes.src)) {
+                source = attributes.src;
+            }
+        },
+    });
+    return source;
+}

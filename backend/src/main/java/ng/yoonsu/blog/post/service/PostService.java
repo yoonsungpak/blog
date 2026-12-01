@@ -148,8 +148,10 @@ public class PostService {
                 lastPostId, "", PageRequest.of(0, POST_LIST_SIZE));
         var summaries = posts.map(post -> {
             var board = post.getBoard();
+            var coverImage = post.getCoverImage();
             return new PostSummary(
-                    post.getId(), post.getTitle(), post.getContent(), post.getCreatedAt(), board.getUrl(), board.getName());
+                    post.getId(), post.getTitle(), post.getContent(), post.getCreatedAt(), board.getUrl(), board.getName(),
+                    coverImage == null ? null : coverImage.getId());
         });
         return new GetPostListResponseDto(summaries.getContent(), summaries.hasNext());
     }
