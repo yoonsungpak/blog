@@ -15,6 +15,8 @@ public enum AttachmentErrorCode implements ErrorCode {
     ATTACHMENT_TOTAL_SIZE_EXCEEDED(HttpStatus.CONTENT_TOO_LARGE, "ATTACHMENT_TOTAL_SIZE_EXCEEDED", "일반 첨부파일 합계는 글당 50 MB까지 추가할 수 있습니다."),
     FILE_VALIDATION_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "FILE_VALIDATION_FAILED", "파일 검증 처리를 실패했습니다."),
     FILE_STORAGE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "FILE_STORAGE_FAILED", "파일을 저장하지 못했습니다."),
+    FILE_DELETE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "FILE_DELETE_FAILED", "저장된 파일을 삭제하지 못했습니다."),
+    FILE_STORAGE_READ_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "FILE_STORAGE_READ_FAILED", "첨부파일 저장소를 읽지 못했습니다."),
     ATTACHMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "ATTACHMENT_NOT_FOUND", "첨부파일을 찾을 수 없습니다."),
     ATTACHMENT_ALREADY_LINKED(HttpStatus.CONFLICT, "ATTACHMENT_ALREADY_LINKED", "다른 게시글에 연결된 첨부파일입니다.");
 

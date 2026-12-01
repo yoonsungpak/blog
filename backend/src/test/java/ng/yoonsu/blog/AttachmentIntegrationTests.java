@@ -4,7 +4,10 @@ import com.jayway.jsonpath.JsonPath;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.text.Normalizer;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.ArrayList;
 import java.util.UUID;
@@ -16,6 +19,7 @@ import ng.yoonsu.blog.auth.security.AuthenticatedUser;
 import ng.yoonsu.blog.board.domain.Board;
 import ng.yoonsu.blog.board.repository.BoardRepository;
 import ng.yoonsu.blog.post.repository.PostRepository;
+import ng.yoonsu.blog.post.domain.Post;
 import ng.yoonsu.blog.user.domain.Role;
 import ng.yoonsu.blog.user.domain.User;
 import ng.yoonsu.blog.user.repository.UserRepository;
@@ -28,6 +32,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -79,6 +84,64 @@ class AttachmentIntegrationTests {
     @BeforeEach
     void setUp() {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+    }
+
+    @Test
+    void adminPurgesOnlyDeletedPostsAndOldUnlinkedFiles() throws Exception {
+        var author = saveUser("cleanup-writer", Role.WRITER);
+        var admin = saveUser("cleanup-admin", Role.ADMIN);
+        var board = boardRepository.save(new Board("정리 검증", "cleanup-board", author.getId(), true));
+        var active = postRepository.save(new Post(author, board, "공개 글", "<p>본문</p>"));
+        var deleted = new Post(author, board, "삭제한 글", "<p>본문</p>");
+        deleted.setDeletedAt(Instant.now());
+        deleted = postRepository.save(deleted);
+
+        var attached = attachmentRepository.save(new Attachment(UUID.randomUUID() + ".png", "cover.png",
+                "image/png", PNG.length, true, author, deleted));
+        ReflectionTestUtils.setField(attached, "createdAt", Instant.now().minus(25, ChronoUnit.HOURS));
+        attached = attachmentRepository.save(attached);
+        deleted.setCoverImage(attached);
+        postRepository.save(deleted);
+        var path = Files.write(storageDirectory.resolve(attached.getStorageKey()), PNG);
+        var pending = attachmentRepository.save(new Attachment(UUID.randomUUID() + ".png", "pending.png",
+                "image/png", PNG.length, true, author, null));
+        var endpoint = "/api/admin/cleanup";
+
+        mvc.perform(get(endpoint).with(loggedInAs(author.getId()))).andExpect(status().isForbidden());
+        mvc.perform(get(endpoint).with(loggedInAs(admin.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.deletedPosts[0].id").value(deleted.getId()))
+                .andExpect(jsonPath("$.data.orphanFiles").isEmpty());
+        mvc.perform(delete(endpoint + "/posts/{id}", active.getId()).with(loggedInAs(admin.getId())))
+                .andExpect(status().isNotFound());
+        mvc.perform(delete(endpoint + "/files/{id}", attached.getId()).with(loggedInAs(admin.getId())))
+                .andExpect(status().isNotFound());
+        mvc.perform(delete(endpoint + "/storage-files/{key}", attached.getStorageKey()).with(loggedInAs(admin.getId())))
+                .andExpect(status().isNotFound());
+        mvc.perform(delete(endpoint + "/files/{id}", pending.getId()).with(loggedInAs(admin.getId())))
+                .andExpect(status().isNotFound());
+        mvc.perform(delete(endpoint + "/posts/{id}", deleted.getId()).with(loggedInAs(admin.getId())))
+                .andExpect(status().isOk());
+
+        assertThat(postRepository.findById(deleted.getId())).isEmpty();
+        assertThat(path).exists();
+        mvc.perform(get(endpoint).with(loggedInAs(admin.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.orphanFiles[0].id").value(attached.getId()));
+        mvc.perform(delete(endpoint + "/files/{id}", attached.getId()).with(loggedInAs(admin.getId())))
+                .andExpect(status().isOk());
+        assertThat(attachmentRepository.findById(attached.getId())).isEmpty();
+        assertThat(path).doesNotExist();
+
+        var storageOnly = Files.write(storageDirectory.resolve(UUID.randomUUID() + ".png"), PNG);
+        Files.setLastModifiedTime(storageOnly, FileTime.from(Instant.now().minus(25, ChronoUnit.HOURS)));
+        mvc.perform(get(endpoint).with(loggedInAs(admin.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.orphanFiles[0].id").value(storageOnly.getFileName().toString()))
+                .andExpect(jsonPath("$.data.orphanFiles[0].storageOnly").value(true));
+        mvc.perform(delete(endpoint + "/storage-files/{key}", storageOnly.getFileName()).with(loggedInAs(admin.getId())))
+                .andExpect(status().isOk());
+        assertThat(storageOnly).doesNotExist();
     }
 
     @Test

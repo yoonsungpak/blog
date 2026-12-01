@@ -27,14 +27,21 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.util.StringUtils;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.text.Normalizer;
+import java.time.Instant;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -47,6 +54,7 @@ public class AttachmentService {
     private static final Logger log = LoggerFactory.getLogger(AttachmentService.class);
     private static final String DOWNLOAD_PREFIX = "/api/attachments/";
     private static final Pattern ATTACHMENT_ID = Pattern.compile("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}");
+    private static final Pattern STORAGE_KEY = Pattern.compile(ATTACHMENT_ID.pattern() + "\\.[a-z0-9]+");
     private final UserRepository userRepository;
     private static final Map<String, Set<String>> ALLOWED_FILE_TYPES = Map.ofEntries(
             Map.entry("jpg", Set.of("image/jpeg")),
@@ -202,6 +210,75 @@ public class AttachmentService {
 
         linkPostAttachments(post, userId, request.imageIds(), request.fileIds(), request.coverImageId());
     }
+
+    @Transactional
+    public void purgeOrphan(String id, Instant cutoff) {
+        var attachment = attachmentRepository.findById(id)
+                .orElseThrow(() -> new BusinessException(AttachmentErrorCode.ATTACHMENT_NOT_FOUND));
+        if (attachmentRepository.deleteOrphan(id, cutoff) == 0) {
+            throw new BusinessException(AttachmentErrorCode.ATTACHMENT_NOT_FOUND);
+        }
+
+        var path = storageDirectory.resolve(attachment.getStorageKey()).normalize();
+        if (!storageDirectory.equals(path.getParent()) || Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
+            throw new BusinessException(AttachmentErrorCode.FILE_DELETE_FAILED);
+        }
+        try {
+            Files.deleteIfExists(path);
+        } catch (IOException e) {
+            log.warn("Could not delete orphan attachment {}", id, e);
+            throw new BusinessException(AttachmentErrorCode.FILE_DELETE_FAILED);
+        }
+    }
+
+    public List<UnregisteredFile> findUnregisteredFiles(Instant cutoff) {
+        if (Files.notExists(storageDirectory)) return List.of();
+        var storageKeys = new HashSet<>(attachmentRepository.findStorageKeys());
+        try (var paths = Files.list(storageDirectory)) {
+            return paths.filter(path -> STORAGE_KEY.matcher(path.getFileName().toString()).matches())
+                    .filter(path -> !storageKeys.contains(path.getFileName().toString()))
+                    .map(path -> readUnregisteredFile(path, cutoff))
+                    .filter(Objects::nonNull)
+                    .sorted(Comparator.comparing(UnregisteredFile::modifiedAt).thenComparing(UnregisteredFile::name))
+                    .toList();
+        } catch (IOException | UncheckedIOException e) {
+            log.warn("Could not list attachment storage", e);
+            throw new BusinessException(AttachmentErrorCode.FILE_STORAGE_READ_FAILED);
+        }
+    }
+
+    public void purgeUnregisteredFile(String key, Instant cutoff) {
+        if (!STORAGE_KEY.matcher(key).matches()) {
+            throw new BusinessException(AttachmentErrorCode.ATTACHMENT_NOT_FOUND);
+        }
+        var path = storageDirectory.resolve(key);
+        if (readUnregisteredFile(path, cutoff) == null || attachmentRepository.existsByStorageKey(key)) {
+            throw new BusinessException(AttachmentErrorCode.ATTACHMENT_NOT_FOUND);
+        }
+        try {
+            Files.deleteIfExists(path);
+        } catch (IOException e) {
+            log.warn("Could not delete unregistered attachment {}", key, e);
+            throw new BusinessException(AttachmentErrorCode.FILE_DELETE_FAILED);
+        }
+    }
+
+    private UnregisteredFile readUnregisteredFile(Path path, Instant cutoff) {
+        try {
+            var attributes = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            var modifiedAt = attributes.lastModifiedTime().toInstant();
+            return attributes.isRegularFile() && !modifiedAt.isAfter(cutoff)
+                    ? new UnregisteredFile(path.getFileName().toString(), attributes.size(), modifiedAt)
+                    : null;
+        } catch (NoSuchFileException e) {
+            return null;
+        } catch (IOException e) {
+            log.warn("Could not inspect attachment {}", path.getFileName(), e);
+            throw new BusinessException(AttachmentErrorCode.FILE_STORAGE_READ_FAILED);
+        }
+    }
+
+    public record UnregisteredFile(String name, long sizeBytes, Instant modifiedAt) {}
 
     public void replacePostAttachments(Post post, String userId, String[] imageIds, String[] fileIds,
                                        String coverImageId) {

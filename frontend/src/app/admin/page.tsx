@@ -42,6 +42,12 @@ async function AdminMenu() {
                         <p>게시판 이름과 주소를 확인하고 게시판으로 이동합니다.</p>
                     </Link>
                 </div>
+                <div className="col-12 col-sm-6">
+                    <Link className={styles.card} href="/admin/cleanup">
+                        <h2>정리 <span aria-hidden="true">→</span></h2>
+                        <p>삭제된 게시글과 연결되지 않은 첨부파일을 정리합니다.</p>
+                    </Link>
+                </div>
             </nav>
         </section>
     );
