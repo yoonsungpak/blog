@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import DeletePostButton from "@/components/posts/DeletePostButton";
 import BoardNavigation from "@/components/posts/PostFeed/BoardNavigation";
@@ -20,21 +21,38 @@ const dateFormatter = new Intl.DateTimeFormat("en-CA", {
     hourCycle: "h23",
 });
 
-function formatPostTime(date: Date) {
+function formatExactPostTime(date: Date) {
     const { year, month, day, hour, minute } = Object.fromEntries(
         dateFormatter.formatToParts(date).map(({ type, value }) => [type, value]),
     );
-    const exact = `${year}-${month}-${day} ${hour}:${minute}`;
+    return `${year}-${month}-${day} ${hour}:${minute}`;
+}
+
+function formatRelativePostTime(date: Date, exact: string) {
     const elapsed = Math.max(0, Date.now() - date.getTime());
     const seconds = Math.floor(elapsed / 1_000);
     const minutes = Math.floor(seconds / 60);
     const hours = Math.floor(minutes / 60);
     const days = Math.floor(hours / 24);
-    if (elapsed > 365 * 24 * 60 * 60 * 1_000) return { label: exact, exact };
-    if (days > 0) return { label: days === 1 ? "하루 전" : `${days}일 전`, exact };
-    if (hours > 0) return { label: `${hours}시간 전`, exact };
-    if (minutes > 0) return { label: `${minutes}분 전`, exact };
-    return { label: seconds > 0 ? `${seconds}초 전` : "방금 전", exact };
+    if (elapsed > 365 * 24 * 60 * 60 * 1_000) return exact;
+    if (days > 0) return days === 1 ? "하루 전" : `${days}일 전`;
+    if (hours > 0) return `${hours}시간 전`;
+    if (minutes > 0) return `${minutes}분 전`;
+    return seconds > 0 ? `${seconds}초 전` : "방금 전";
+}
+
+async function RelativePostTime({ date, exact }: { date: Date; exact: string }) {
+    await connection();
+    return <time dateTime={date.toISOString()} title={exact}>{formatRelativePostTime(date, exact)}</time>;
+}
+
+function PostTime({ date }: { date: Date }) {
+    const exact = formatExactPostTime(date);
+    return (
+        <Suspense fallback={<time dateTime={date.toISOString()}>{exact}</time>}>
+            <RelativePostTime date={date} exact={exact} />
+        </Suspense>
+    );
 }
 
 export default function PostPage({ params }: PageProps<"/[board]/[post]">) {
@@ -56,7 +74,6 @@ async function PostContent({ params }: Pick<PageProps<"/[board]/[post]">, "param
     const [post, viewer] = await Promise.all([findVisiblePost(board, id), getCurrentUser()]);
     if (!post) notFound();
     const files = findPostAttachments(post.id).filter(({ isImage }) => !isImage);
-    const createdTime = post.createdAt ? formatPostTime(post.createdAt) : null;
     const boardHref = `/${encodeURIComponent(board)}`;
     const isAuthor = viewer !== undefined && viewer.id === post.authorId;
     const isAdmin = viewer?.role === "ADMIN";
@@ -70,9 +87,7 @@ async function PostContent({ params }: Pick<PageProps<"/[board]/[post]">, "param
                     <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
                         <div className={`${styles.metadata} d-flex flex-wrap align-items-center gap-2`}>
                             <span>작성자 <strong>{post.authorName ?? "탈퇴한 유저"}</strong></span>
-                            {post.createdAt && createdTime && (
-                                <time dateTime={post.createdAt.toISOString()} title={createdTime.exact}>{createdTime.label}</time>
-                            )}
+                            {post.createdAt && <PostTime date={post.createdAt} />}
                         </div>
                         <div className="d-flex flex-wrap gap-2">
                             {(isAdmin || (isAuthor && viewer?.role === "WRITER")) && (
