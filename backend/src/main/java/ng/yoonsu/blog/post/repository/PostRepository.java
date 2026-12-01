@@ -22,6 +22,8 @@ public interface PostRepository extends JpaRepository<Post, Long>, JpaSpecificat
 
     Optional<Post> findByIdAndDeletedAtIsNull(@NotNull Long id);
 
+    Optional<Post> findByIdAndBoard_UrlAndDeletedAtIsNull(Long id, String boardUrl);
+
     @EntityGraph(attributePaths = "board")
     List<Post> findByDeletedAtIsNotNullOrderByDeletedAtDescIdDesc();
 
