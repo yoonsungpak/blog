@@ -179,7 +179,7 @@ class AttachmentIntegrationTests {
         var urls = new ArrayList<String>();
         var ids = new ArrayList<String>();
         var body = new StringBuilder();
-        for (int index = 0; index < 4; index++) {
+        for (int index = 0; index < 5; index++) {
             boolean image = index < 2;
             var filename = image ? "photo-" + index + ".png" : "notes-" + index + ".txt";
             var type = image ? "image/png" : "text/plain";
@@ -192,7 +192,9 @@ class AttachmentIntegrationTests {
             String url = JsonPath.read(result.getResponse().getContentAsString(), "$.data.url");
             urls.add(url);
             ids.add(JsonPath.read(result.getResponse().getContentAsString(), "$.data.attachment.id"));
-            body.append(image ? "<img src='%s'>".formatted(url) : "<p><a href='%s'>%s</a></p>".formatted(url, filename));
+            if (index < 4) {
+                body.append(image ? "<img src='%s'>".formatted(url) : "<p><a href='%s'>%s</a></p>".formatted(url, filename));
+            }
         }
 
         mvc.perform(post("/api/posts").with(loggedInAs(author.getId())).contentType(MediaType.APPLICATION_JSON)
@@ -208,9 +210,35 @@ class AttachmentIntegrationTests {
         assertThat(post.getCoverImage().getId()).isEqualTo(ids.get(1));
 
         assertThat(urls).doesNotHaveDuplicates();
-        for (var url : urls) {
+        for (var url : urls.subList(0, 4)) {
             mvc.perform(get(url)).andExpect(status().isOk());
         }
+        mvc.perform(get(urls.get(4))).andExpect(status().isNotFound());
+
+        mvc.perform(patch("/api/posts/{id}", post.getId()).with(loggedInAs(author.getId()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"content":"<img src='%s'><p><a href='%s'>Notes</a></p>",
+                                 "image_ids":["%s"],"file_ids":["%s"],"cover_image_id":"%s"}
+                                """.formatted(urls.get(0), urls.get(4), ids.get(0), ids.get(4), ids.get(0))))
+                .andExpect(status().isOk());
+        assertThat(postRepository.findById(post.getId()).orElseThrow().getCoverImage().getId())
+                .isEqualTo(ids.get(0));
+        mvc.perform(get(urls.get(0))).andExpect(status().isOk());
+        mvc.perform(get(urls.get(4))).andExpect(status().isOk());
+        for (var url : urls.subList(1, 4)) {
+            mvc.perform(get(url)).andExpect(status().isNotFound());
+        }
+
+        mvc.perform(patch("/api/posts/{id}", post.getId()).with(loggedInAs(author.getId()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"content":"<p>본문</p>","image_ids":[],"file_ids":[],"cover_image_id":null}
+                                """))
+                .andExpect(status().isOk());
+        assertThat(postRepository.findById(post.getId()).orElseThrow().getCoverImage()).isNull();
+        mvc.perform(get(urls.get(0))).andExpect(status().isNotFound());
+        mvc.perform(get(urls.get(4))).andExpect(status().isNotFound());
     }
 
     @Test

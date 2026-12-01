@@ -5,7 +5,7 @@ import { boards } from "@/lib/board/domain/Boards";
 import { canViewPrivateBoards } from "@/lib/board/repository/BoardRepository";
 import { getDb } from "@/lib/db/getDb";
 import { users } from "@/lib/user/domain/Users";
-import { posts } from "../domain/Posts";
+import { postAttachments, posts } from "../domain/Posts";
 
 const fields = {
     id: posts.id,
@@ -74,3 +74,17 @@ export const findVisiblePost = cache(async (boardUrl: string, slug: string) => {
         ))
         .get();
 });
+
+export function findPostAttachmentDraft(postId: number) {
+    const db = getDb();
+    const cover = db.select({ id: posts.coverImageId }).from(posts).where(eq(posts.id, postId)).get();
+    const rows = db.select({ id: postAttachments.id, isImage: postAttachments.isImage })
+        .from(postAttachments).where(eq(postAttachments.postId, postId)).all();
+    const images: { id: string; url: string }[] = [];
+    const files: { id: string; url: string }[] = [];
+    for (const { id, isImage } of rows) {
+        const attachment = { id, url: `/api/attachments/${id}` };
+        (isImage ? images : files).push(attachment);
+    }
+    return { images, files, coverUrl: images.find(({ id }) => id === cover?.id)?.url ?? null };
+}

@@ -34,7 +34,57 @@ export function getLocalPostImages(editor: Editor | null) {
     return getEditorImages(editor).filter(({ url }) => url.startsWith("blob:"));
 }
 
-async function uploadAttachment(file: File, isImage: boolean) {
+export type UploadedPostAttachment = { id: string; url: string };
+
+export type PostAttachmentDraft = {
+    images: UploadedPostAttachment[];
+    files: UploadedPostAttachment[];
+    coverUrl: string | null;
+};
+
+const emptyDraft: PostAttachmentDraft = { images: [], files: [], coverUrl: null };
+
+export function usePostAttachments(initial: PostAttachmentDraft = emptyDraft) {
+    const [uploadedImages, setUploadedImages] = useState(initial.images);
+    const [uploadedFiles, setUploadedFiles] = useState(initial.files);
+    const [coverUrl, setCoverUrl] = useState(initial.coverUrl);
+
+    function onAttachmentsInserted(attachments: UploadedPostAttachment[], isImage: boolean) {
+        const setUploaded = isImage ? setUploadedImages : setUploadedFiles;
+        setUploaded((current) => [...current, ...attachments]);
+    }
+
+    function getPayload(editor: Editor) {
+        const imagesByUrl = new Map(uploadedImages.map(({ id, url }) => [url, id]));
+        const imageIds = new Set<string>();
+        for (const { url } of getEditorImages(editor)) {
+            const id = imagesByUrl.get(url);
+            if (id) imageIds.add(id);
+        }
+        const coverImageId = coverUrl ? imagesByUrl.get(coverUrl) : undefined;
+        const links = new Set<string>();
+        editor.state.doc.descendants((node) => {
+            for (const mark of node.marks) {
+                if (mark.type.name === "link" && typeof mark.attrs.href === "string") {
+                    links.add(mark.attrs.href);
+                }
+            }
+        });
+        const fileIds = [...new Set(uploadedFiles.filter(({ url }) => links.has(url)).map(({ id }) => id))];
+        return {
+            image_ids: [...imageIds],
+            file_ids: fileIds,
+            cover_image_id: coverImageId && imageIds.has(coverImageId) ? coverImageId : null,
+        };
+    }
+
+    return {
+        getPayload,
+        inputProps: { uploadedImages, coverUrl, onAttachmentsInserted, onCoverChange: setCoverUrl },
+    };
+}
+
+async function uploadAttachment(file: File, isImage: boolean): Promise<UploadedPostAttachment> {
     const fields = new FormData();
     fields.append("file", file);
     fields.append("isImage", String(isImage));
@@ -48,22 +98,30 @@ async function uploadAttachment(file: File, isImage: boolean) {
     if (typeof url !== "string" || !isPostImageSource(url)) {
         throw new Error("업로드 응답에 사용할 수 있는 주소가 없습니다.");
     }
-    return url;
+    const id = body?.data?.attachment?.id;
+    if (typeof id !== "string" || !id.trim()) {
+        throw new Error("업로드 응답에 첨부파일 ID가 없습니다.");
+    }
+    return { id, url };
 }
 
-export default function PostAttachmentInputs({ id, editor, disabled, onUploadingChange }: {
+export default function PostAttachmentInputs({
+    id, editor, disabled, onUploadingChange, uploadedImages, coverUrl, onAttachmentsInserted, onCoverChange,
+}: {
     id: string;
     editor: Editor | null;
     disabled: boolean;
     onUploadingChange: (uploading: boolean) => void;
+    uploadedImages: UploadedPostAttachment[];
+    coverUrl: string | null;
+    onAttachmentsInserted: (attachments: UploadedPostAttachment[], isImage: boolean) => void;
+    onCoverChange: (url: string | null) => void;
 }) {
-    const [coverUrl, setCoverUrl] = useState<string>();
-    const [uploadedUrls, setUploadedUrls] = useState<string[]>([]);
     const [uploading, setUploading] = useState(false);
     const [errors, setErrors] = useState<string[]>([]);
     const inFlight = useRef(false);
     const images = useEditorState({ editor, selector: ({ editor }) => getEditorImages(editor) }) ?? [];
-    const previews = [...new Map(images.filter(({ url }) => uploadedUrls.includes(url))
+    const previews = [...new Map(images.filter(({ url }) => uploadedImages.some((image) => image.url === url))
         .map(({ url, name }) => [url, name])).entries()];
 
     async function uploadFiles(input: HTMLInputElement, isImage: boolean) {
@@ -77,10 +135,10 @@ export default function PostAttachmentInputs({ id, editor, disabled, onUploading
         onUploadingChange(true);
         try {
             const failures: string[] = [];
-            const uploaded: { url: string; name: string }[] = [];
+            const uploaded: (UploadedPostAttachment & { name: string })[] = [];
             for (const file of files) {
                 try {
-                    uploaded.push({ url: await uploadAttachment(file, isImage), name: file.name });
+                    uploaded.push({ ...await uploadAttachment(file, isImage), name: file.name });
                 } catch (error) {
                     failures.push(`${file.name}: ${error instanceof Error ? error.message : "업로드에 실패했습니다."}`);
                 }
@@ -96,8 +154,8 @@ export default function PostAttachmentInputs({ id, editor, disabled, onUploading
                 const insertionPosition = $to.depth > 0 ? $to.after(1) : to;
                 if (!editor.chain().insertContentAt(insertionPosition, nodes).focus().run()) {
                     failures.push("업로드한 파일을 본문에 추가하지 못했습니다.");
-                } else if (isImage) {
-                    setUploadedUrls((current) => [...current, ...uploaded.map(({ url }) => url)]);
+                } else {
+                    onAttachmentsInserted(uploaded, isImage);
                 }
             }
             setErrors(failures);
@@ -119,7 +177,7 @@ export default function PostAttachmentInputs({ id, editor, disabled, onUploading
             transaction.delete(position, position + nodeSize);
         }
         editor.view.dispatch(transaction);
-        setCoverUrl((current) => current === url ? undefined : current);
+        if (coverUrl === url) onCoverChange(null);
     }
 
     return (
@@ -141,7 +199,7 @@ export default function PostAttachmentInputs({ id, editor, disabled, onUploading
                             <div className="d-flex flex-wrap gap-2">
                                 <button type="button" className="btn btn-sm btn-outline-secondary"
                                     aria-label={`${name} 대표 이미지`} aria-pressed={coverUrl === url}
-                                    onClick={() => setCoverUrl((current) => current === url ? undefined : url)}>
+                                    onClick={() => onCoverChange(coverUrl === url ? null : url)}>
                                     {coverUrl === url ? "대표 이미지 지정됨" : "대표 이미지"}
                                 </button>
                                 <button type="button" className="btn btn-sm btn-outline-secondary"

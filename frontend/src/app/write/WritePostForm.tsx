@@ -7,7 +7,9 @@ import { useRouter } from "next/navigation";
 import { type SubmitEvent, useLayoutEffect, useRef, useState } from "react";
 import PostBoardSelect, { type PostBoardOption } from "@/components/posts/PostBoardSelect";
 import PostEditorField from "@/components/posts/PostEditorField";
-import PostAttachmentInputs, { getLocalPostImages, PostResizableImage } from "@/components/posts/PostAttachmentInputs";
+import PostAttachmentInputs, {
+    getLocalPostImages, PostResizableImage, usePostAttachments,
+} from "@/components/posts/PostAttachmentInputs";
 import { PostTextStyle } from "@/components/posts/PostTextStyle";
 
 const extensions = [
@@ -51,6 +53,7 @@ function WritePostDraft({ boards, initialBoard }: WritePostFormProps) {
     const [uploading, setUploading] = useState(false);
     const [error, setError] = useState("");
     const [saving, setSaving] = useState(false);
+    const attachments = usePostAttachments();
     const editor = useEditor({
         extensions,
         immediatelyRender: false,
@@ -83,7 +86,12 @@ function WritePostDraft({ boards, initialBoard }: WritePostFormProps) {
             const response = await fetch("/api/posts", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ title, content, board_id: String(board.id) }),
+                body: JSON.stringify({
+                    title,
+                    content,
+                    board_id: String(board.id),
+                    ...attachments.getPayload(editor),
+                }),
             });
             if (!response.ok) {
                 const body = await response.json().catch(() => null);
@@ -112,7 +120,13 @@ function WritePostDraft({ boards, initialBoard }: WritePostFormProps) {
                     <p className="form-label">본문</p>
                     <PostEditorField editor={editor} />
                 </div>
-                <PostAttachmentInputs id="write-attachments" editor={editor} disabled={saving} onUploadingChange={setUploading} />
+                <PostAttachmentInputs
+                    id="write-attachments"
+                    editor={editor}
+                    disabled={saving}
+                    onUploadingChange={setUploading}
+                    {...attachments.inputProps}
+                />
                 {error && <p role="alert" className="text-danger mb-0">{error}</p>}
                 <div className="d-flex justify-content-end gap-2">
                     <Link href={cancelHref} className="btn btn-outline-secondary">취소</Link>

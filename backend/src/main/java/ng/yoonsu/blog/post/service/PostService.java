@@ -181,7 +181,11 @@ public class PostService {
             }
         }
 
-        if ((rawBoardId == null && title == null && content == null) || (title != null && title.isBlank())) {
+        boolean replaceAttachments = request.imageIds() != null || request.fileIds() != null
+                || request.coverImageId() != null;
+        if ((replaceAttachments && (request.imageIds() == null || request.fileIds() == null))
+                || (!replaceAttachments && rawBoardId == null && title == null && content == null)
+                || (title != null && title.isBlank())) {
             throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
         }
         var sanitized = content == null ? null : sanitizePostContent(content);
@@ -207,8 +211,13 @@ public class PostService {
             post.setTitle(title);
         }
 
-        if (sanitized != null) {
+        if (replaceAttachments) {
+            attachmentService.replacePostAttachments(post, requestUser.getId(),
+                    request.imageIds(), request.fileIds(), request.coverImageId());
+        } else if (sanitized != null) {
             attachmentService.linkPostAttachments(post, sanitized, requestUser.getId());
+        }
+        if (sanitized != null) {
             post.setContent(sanitized);
         }
     }

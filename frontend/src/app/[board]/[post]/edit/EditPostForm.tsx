@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { type SubmitEvent, useState } from "react";
 import PostBoardSelect, { type PostBoardOption } from "@/components/posts/PostBoardSelect";
 import PostEditorField from "@/components/posts/PostEditorField";
-import PostAttachmentInputs, { getLocalPostImages, PostResizableImage } from "@/components/posts/PostAttachmentInputs";
+import PostAttachmentInputs, { getLocalPostImages, PostResizableImage, usePostAttachments, type PostAttachmentDraft } from "@/components/posts/PostAttachmentInputs";
 import { PostTextStyle } from "@/components/posts/PostTextStyle";
 
 const extensions = [
@@ -16,18 +16,20 @@ const extensions = [
     PostTextStyle,
 ];
 
-export default function EditPostForm({ postId, boards, boardId, initialTitle, initialContent, postHref }: {
+export default function EditPostForm({ postId, boards, boardId, initialTitle, initialContent, initialAttachments, postHref }: {
     postId: number;
     boards: PostBoardOption[];
     boardId: number;
     initialTitle: string;
     initialContent: string;
+    initialAttachments: PostAttachmentDraft;
     postHref: string;
 }) {
     const router = useRouter();
     const [uploading, setUploading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
+    const attachments = usePostAttachments(initialAttachments);
     const editor = useEditor({
         extensions,
         content: initialContent,
@@ -62,7 +64,12 @@ export default function EditPostForm({ postId, boards, boardId, initialTitle, in
                 method: "PATCH",
                 redirect: "error",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ title, content, ...(board.id !== boardId && { board_id: String(board.id) }) }),
+                body: JSON.stringify({
+                    title,
+                    content,
+                    ...(board.id !== boardId && { board_id: String(board.id) }),
+                    ...attachments.getPayload(editor),
+                }),
             });
             if (!response.ok) {
                 const body = await response.json().catch(() => null);
@@ -92,7 +99,13 @@ export default function EditPostForm({ postId, boards, boardId, initialTitle, in
                     <p className="form-label">본문</p>
                     <PostEditorField editor={editor} />
                 </div>
-                <PostAttachmentInputs id="edit-attachments" editor={editor} disabled={saving} onUploadingChange={setUploading} />
+                <PostAttachmentInputs
+                    id="edit-attachments"
+                    editor={editor}
+                    disabled={saving}
+                    onUploadingChange={setUploading}
+                    {...attachments.inputProps}
+                />
                 {error && <p className="text-danger mb-0" role="alert">{error}</p>}
                 <div className="d-flex justify-content-end gap-2">
                     <Link href={postHref} className="btn btn-outline-secondary">취소</Link>

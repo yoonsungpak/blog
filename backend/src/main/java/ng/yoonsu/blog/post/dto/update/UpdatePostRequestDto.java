@@ -7,5 +7,14 @@ public record UpdatePostRequestDto(
         String boardId,
 
         String title,
-        String content
+        String content,
+
+        @JsonProperty("image_ids")
+        String[] imageIds,
+
+        @JsonProperty("file_ids")
+        String[] fileIds,
+
+        @JsonProperty("cover_image_id")
+        String coverImageId
 ) {}

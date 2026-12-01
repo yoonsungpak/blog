@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import BoardRepository from "@/lib/board/repository/BoardRepository";
 import { sanitizePostContent } from "@/lib/post/postContent";
-import { findVisiblePost } from "@/lib/post/repository/PostRepository";
+import { findPostAttachmentDraft, findVisiblePost } from "@/lib/post/repository/PostRepository";
 import { getPostEditorUser } from "@/lib/user/service/UserService";
 import EditPostForm from "./EditPostForm";
 
@@ -30,6 +30,7 @@ async function EditPageContent({ params }: Pick<PageProps<"/[board]/[post]/edit"
             boardId={board.id}
             initialTitle={post.title}
             initialContent={sanitizePostContent(post.content)}
+            initialAttachments={findPostAttachmentDraft(post.id)}
             postHref={`/${encodeURIComponent(board.url)}/${post.id}`}
         />
     );

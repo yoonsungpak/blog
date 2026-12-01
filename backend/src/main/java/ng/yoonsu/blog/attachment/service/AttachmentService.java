@@ -190,17 +190,32 @@ public class AttachmentService {
             return;
         }
 
-        Set<String> imageIds = request.imageIds() == null
-                ? Set.of() : new HashSet<>(Arrays.asList(request.imageIds()));
-        Set<String> fileIds = request.fileIds() == null
-                ? Set.of() : new HashSet<>(Arrays.asList(request.fileIds()));
-        var coverImageId = request.coverImageId();
+        linkPostAttachments(post, userId, request.imageIds(), request.fileIds(), request.coverImageId());
+    }
+
+    public void replacePostAttachments(Post post, String userId, String[] imageIds, String[] fileIds,
+                                       String coverImageId) {
+        var retained = linkPostAttachments(post, userId, imageIds, fileIds, coverImageId);
+        for (var attachment : attachmentRepository.findAllByPost_Id(post.getId())) {
+            if (!retained.contains(attachment.getId())) {
+                attachment.setPost(null);
+            }
+        }
+    }
+
+    private Set<String> linkPostAttachments(Post post, String userId, String[] images, String[] files,
+                                            String coverImageId) {
+        Set<String> imageIds = images == null ? Set.of() : new HashSet<>(Arrays.asList(images));
+        Set<String> fileIds = files == null ? Set.of() : new HashSet<>(Arrays.asList(files));
         if (coverImageId != null && !imageIds.contains(coverImageId)) {
             throw new BusinessException(AttachmentErrorCode.ATTACHMENT_NOT_FOUND);
         }
 
         Set<String> ids = new HashSet<>(imageIds);
         ids.addAll(fileIds);
+        if (coverImageId == null) {
+            post.setCoverImage(null);
+        }
         linkPostAttachments(post, ids, userId, attachment -> {
             var id = attachment.getId();
             if ((imageIds.contains(id) && !attachment.getIsImage())
@@ -211,6 +226,7 @@ public class AttachmentService {
                 post.setCoverImage(attachment);
             }
         });
+        return ids;
     }
 
     public void linkPostAttachments(Post post, String content, String userId) {
