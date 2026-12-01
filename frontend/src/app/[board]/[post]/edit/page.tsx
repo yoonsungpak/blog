@@ -21,6 +21,7 @@ async function EditPageContent({ params }: Pick<PageProps<"/[board]/[post]/edit"
 
     const post = await findVisiblePost(board.url, postId);
     if (!post || (user.role !== "ADMIN" && post.authorId !== user.id)) notFound();
+    const attachments = findPostAttachmentDraft(post.id);
 
     return (
         <EditPostForm
@@ -29,8 +30,8 @@ async function EditPageContent({ params }: Pick<PageProps<"/[board]/[post]/edit"
             boards={boards.flatMap(({ id, name, url }) => url ? [{ id, name: name ?? url, url }] : [])}
             boardId={board.id}
             initialTitle={post.title}
-            initialContent={sanitizePostContent(post.content)}
-            initialAttachments={findPostAttachmentDraft(post.id)}
+            initialContent={sanitizePostContent(post.content, attachments.files)}
+            initialAttachments={attachments}
             postHref={`/${encodeURIComponent(board.url)}/${post.id}`}
         />
     );

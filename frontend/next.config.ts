@@ -5,6 +5,10 @@ const nextConfig: NextConfig = {
     cacheComponents: true,
     partialPrefetching: true,
     reactCompiler: true,
+    experimental: {
+        // Leave room for the multipart envelope around a 50 MB file.
+        proxyClientMaxBodySize: 51 * 1024 * 1024,
+    },
     async rewrites() {
         return [
             {

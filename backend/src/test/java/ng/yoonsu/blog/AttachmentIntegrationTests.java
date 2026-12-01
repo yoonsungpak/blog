@@ -4,8 +4,11 @@ import com.jayway.jsonpath.JsonPath;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.text.Normalizer;
 import java.util.Base64;
 import java.util.ArrayList;
+import java.util.UUID;
+import ng.yoonsu.blog.attachment.domain.Attachment;
 import ng.yoonsu.blog.attachment.dto.create.CreateAttachmentRequestDto;
 import ng.yoonsu.blog.attachment.repository.AttachmentRepository;
 import ng.yoonsu.blog.attachment.service.AttachmentService;
@@ -76,6 +79,67 @@ class AttachmentIntegrationTests {
     @BeforeEach
     void setUp() {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+    }
+
+    @Test
+    void limitsGeneralAttachmentsPerPostSeparatelyFromImages() throws Exception {
+        var author = saveUser("limit-writer", Role.WRITER);
+        var board = boardRepository.save(new Board("첨부 한도", "attachment-limits", author.getId(), true));
+        var fileIds = new ArrayList<String>();
+        var mebibyte = 1024L * 1024;
+        for (int index = 0; index < 6; index++) {
+            var attachment = new Attachment(UUID.randomUUID() + ".txt", "file.txt", "text/plain",
+                    (index == 5 ? 11 : 10) * mebibyte, false, author, null);
+            fileIds.add("\"" + attachmentRepository.save(attachment).getId() + "\"");
+        }
+        var image = attachmentRepository.save(new Attachment(UUID.randomUUID() + ".png", "image.png",
+                "image/png", 10 * mebibyte, true, author, null));
+        var requestBody = """
+                {"board_id":"%d","title":"첨부 한도","content":"<p>본문</p>","file_ids":[%s],"image_ids":["%s"]}
+                """;
+
+        mvc.perform(post("/api/posts").with(loggedInAs(author.getId())).contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody.formatted(board.getId(), String.join(",", fileIds), image.getId())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ATTACHMENT_COUNT_EXCEEDED"));
+        mvc.perform(post("/api/posts").with(loggedInAs(author.getId())).contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody.formatted(board.getId(), String.join(",", fileIds.subList(1, 6)), image.getId())))
+                .andExpect(status().is(413))
+                .andExpect(jsonPath("$.code").value("ATTACHMENT_TOTAL_SIZE_EXCEEDED"));
+        mvc.perform(post("/api/posts").with(loggedInAs(author.getId())).contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody.formatted(board.getId(), String.join(",", fileIds.subList(0, 5)), image.getId())))
+                .andExpect(status().isCreated());
+
+        var oversizedImage = new MockMultipartFile("file", "large.png", "image/png", PNG) {
+            @Override
+            public long getSize() {
+                return 10 * mebibyte + 1;
+            }
+        };
+        mvc.perform(multipart("/api/attachments").file(oversizedImage).param("isImage", "true")
+                        .with(loggedInAs(author.getId())))
+                .andExpect(status().is(413))
+                .andExpect(jsonPath("$.code").value("IMAGE_SIZE_EXCEEDED"));
+    }
+
+    @Test
+    void normalizesDecomposedKoreanFilenameAndDownloadsWithUtf8() throws Exception {
+        var author = saveUser("unicode-writer", Role.WRITER);
+        var filename = "한글 첨부.txt";
+        var bytes = "첨부파일 내용".getBytes(StandardCharsets.UTF_8);
+        var file = new MockMultipartFile("file", Normalizer.normalize(filename, Normalizer.Form.NFD),
+                "text/plain", bytes);
+        var upload = mvc.perform(multipart("/api/attachments").file(file).param("isImage", "false")
+                        .with(loggedInAs(author.getId())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.attachment.originalFilename").value(filename))
+                .andReturn();
+        String url = JsonPath.read(upload.getResponse().getContentAsString(StandardCharsets.UTF_8), "$.data.url");
+        mvc.perform(get(url).with(loggedInAs(author.getId())))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", containsString(
+                        "filename*=UTF-8''%ED%95%9C%EA%B8%80%20%EC%B2%A8%EB%B6%80.txt")))
+                .andExpect(content().bytes(bytes));
     }
 
     @Test

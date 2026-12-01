@@ -5,8 +5,8 @@ import { isPostImageSource } from "./imageSource";
 import { formatPostExcerpt, separatePostBlocks } from "./postExcerpt";
 import { postTextStyles } from "./textStyles";
 
-export function sanitizePostContent(content: string) {
-    return sanitizeHtml(content, {
+export function sanitizePostContent(content: string, files: { url: string }[] = []) {
+    const html = sanitizeHtml(content, {
         allowedTags: ["p", "br", "h2", "h3", "strong", "em", "b", "i", "ul", "ol", "li",
             "blockquote", "pre", "code", "a", "img", "span"],
         allowedAttributes: { a: ["href"], img: ["src", "alt"], span: ["style"] },
@@ -23,6 +23,12 @@ export function sanitizePostContent(content: string) {
         },
         exclusiveFilter: ({ tag, attribs }) => tag === "img" && !attribs.src,
     });
+    if (!files.length) return html;
+
+    const fileUrls = new Set(files.map(({ url }) => url));
+    // Earlier uploads inserted a standalone download link into the post body.
+    return html.replace(/<p>\s*<a href="([^"]+)">[^<]*<\/a>\s*<\/p>/g, (paragraph, href: string) =>
+        fileUrls.has(decodeHTML(href)) ? "" : paragraph);
 }
 
 export function getPostExcerpt(content: string) {

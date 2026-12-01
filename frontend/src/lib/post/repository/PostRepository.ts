@@ -78,13 +78,27 @@ export const findVisiblePost = cache(async (boardUrl: string, slug: string) => {
 export function findPostAttachmentDraft(postId: number) {
     const db = getDb();
     const cover = db.select({ id: posts.coverImageId }).from(posts).where(eq(posts.id, postId)).get();
-    const rows = db.select({ id: postAttachments.id, isImage: postAttachments.isImage })
-        .from(postAttachments).where(eq(postAttachments.postId, postId)).all();
-    const images: { id: string; url: string }[] = [];
-    const files: { id: string; url: string }[] = [];
-    for (const { id, isImage } of rows) {
-        const attachment = { id, url: `/api/attachments/${id}` };
-        (isImage ? images : files).push(attachment);
+    const rows = findPostAttachments(postId);
+    const images: ReturnType<typeof findPostAttachments> = [];
+    const files: ReturnType<typeof findPostAttachments> = [];
+    for (const attachment of rows) {
+        (attachment.isImage ? images : files).push(attachment);
     }
     return { images, files, coverUrl: images.find(({ id }) => id === cover?.id)?.url ?? null };
+}
+
+export function findPostAttachments(postId: number) {
+    const rows = getDb().select({
+        id: postAttachments.id,
+        isImage: postAttachments.isImage,
+        name: postAttachments.name,
+        sizeBytes: postAttachments.sizeBytes,
+    })
+        .from(postAttachments).where(eq(postAttachments.postId, postId))
+        .orderBy(postAttachments.createdAt, postAttachments.id).all();
+    return rows.map((attachment) => ({
+        ...attachment,
+        name: attachment.name.normalize("NFC"),
+        url: `/api/attachments/${attachment.id}`,
+    }));
 }

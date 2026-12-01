@@ -29,14 +29,17 @@ import org.springframework.util.StringUtils;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.text.Normalizer;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 @Service
 public class AttachmentService {
@@ -65,7 +68,9 @@ public class AttachmentService {
             )),
             Map.entry("zip", Set.of("application/zip"))
     );
-    private static final long MAX_FILE_SIZE = 50L * 1024 * 1024;
+    private static final int MAX_FILE_COUNT = 5;
+    private static final long MAX_TOTAL_FILE_SIZE = 50L * 1024 * 1024;
+    private static final long MAX_IMAGE_SIZE = 10L * 1024 * 1024;
     private final Tika tika;
     private final AttachmentRepository attachmentRepository;
     private final Path storageDirectory;
@@ -87,10 +92,14 @@ public class AttachmentService {
         var originalName = file.getOriginalFilename();
         if (originalName != null) {
             originalName = StringUtils.getFilename(originalName.replace('\\', '/')).replaceAll("\\p{Cntrl}", "");
+            originalName = Normalizer.normalize(originalName, Normalizer.Form.NFC);
         }
         var extension = StringUtils.getFilenameExtension(originalName);
 
-        if (file.getSize() > MAX_FILE_SIZE) {
+        if (request.isImage() && file.getSize() > MAX_IMAGE_SIZE) {
+            throw new BusinessException(AttachmentErrorCode.IMAGE_SIZE_EXCEEDED);
+        }
+        if (file.getSize() > MAX_TOTAL_FILE_SIZE) {
             throw new BusinessException(AttachmentErrorCode.FILE_SIZE_EXCEEDED);
         }
 
@@ -179,7 +188,8 @@ public class AttachmentService {
         if (!path.startsWith(storageDirectory) || !Files.isRegularFile(path)) {
             throw new BusinessException(AttachmentErrorCode.ATTACHMENT_NOT_FOUND);
         }
-        return new Download(new FileSystemResource(path), attachment.getOriginalFilename(),
+        var filename = Normalizer.normalize(attachment.getOriginalFilename(), Normalizer.Form.NFC);
+        return new Download(new FileSystemResource(path), filename,
                 attachment.getContentType(), attachment.getSizeBytes(), attachment.getIsImage(), publicPost);
     }
 
@@ -216,7 +226,7 @@ public class AttachmentService {
         if (coverImageId == null) {
             post.setCoverImage(null);
         }
-        linkPostAttachments(post, ids, userId, attachment -> {
+        linkPostAttachments(post, ids, userId, true, attachment -> {
             var id = attachment.getId();
             if ((imageIds.contains(id) && !attachment.getIsImage())
                     || (fileIds.contains(id) && attachment.getIsImage())) {
@@ -247,10 +257,10 @@ public class AttachmentService {
                 .allowUrlProtocols("http", "https")
                 .toFactory().sanitize(content);
 
-        linkPostAttachments(post, ids, userId, attachment -> {});
+        linkPostAttachments(post, ids, userId, false, attachment -> {});
     }
 
-    private void linkPostAttachments(Post post, Set<String> ids, String userId,
+    private void linkPostAttachments(Post post, Set<String> ids, String userId, boolean replacing,
                                      Consumer<Attachment> onLinked) {
         if (ids.isEmpty()) return;
         if (ids.stream().anyMatch(id -> id == null || !ATTACHMENT_ID.matcher(id).matches())) {
@@ -260,6 +270,7 @@ public class AttachmentService {
         if (attachments.size() != ids.size()) {
             throw new BusinessException(AttachmentErrorCode.ATTACHMENT_NOT_FOUND);
         }
+        validateFileLimits(post, attachments, replacing);
         for (var attachment : attachments) {
             var linkedPost = attachment.getPost();
             if (linkedPost != null) {
@@ -274,6 +285,23 @@ public class AttachmentService {
                 attachment.attachTo(post);
             }
             onLinked.accept(attachment);
+        }
+    }
+
+    private void validateFileLimits(Post post, List<Attachment> attachments, boolean replacing) {
+        // Existing posts can still be edited and reduced if they were saved before these limits.
+        if (attachments.stream().noneMatch(attachment -> !attachment.getIsImage() && attachment.getPost() == null)) {
+            return;
+        }
+        var files = (replacing ? attachments.stream()
+                : Stream.concat(attachments.stream(),
+                        attachmentRepository.findAllByPost_Id(post.getId()).stream()).distinct())
+                .filter(attachment -> !attachment.getIsImage()).toList();
+        if (files.size() > MAX_FILE_COUNT) {
+            throw new BusinessException(AttachmentErrorCode.ATTACHMENT_COUNT_EXCEEDED);
+        }
+        if (files.stream().mapToLong(Attachment::getSizeBytes).sum() > MAX_TOTAL_FILE_SIZE) {
+            throw new BusinessException(AttachmentErrorCode.ATTACHMENT_TOTAL_SIZE_EXCEEDED);
         }
     }
 

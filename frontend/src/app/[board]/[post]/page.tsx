@@ -6,7 +6,7 @@ import DeletePostButton from "@/components/posts/DeletePostButton";
 import BoardNavigation from "@/components/posts/PostFeed/BoardNavigation";
 import PostReadingProgress from "@/components/posts/PostReadingProgress";
 import { sanitizePostContent } from "@/lib/post/postContent";
-import { findVisiblePost } from "@/lib/post/repository/PostRepository";
+import { findPostAttachments, findVisiblePost } from "@/lib/post/repository/PostRepository";
 import { getCurrentUser } from "@/lib/user/service/UserService";
 import styles from "./page.module.css";
 
@@ -55,6 +55,7 @@ async function PostContent({ params }: Pick<PageProps<"/[board]/[post]">, "param
     const { board, post: id } = await params;
     const [post, viewer] = await Promise.all([findVisiblePost(board, id), getCurrentUser()]);
     if (!post) notFound();
+    const files = findPostAttachments(post.id).filter(({ isImage }) => !isImage);
     const createdTime = post.createdAt ? formatPostTime(post.createdAt) : null;
     const boardHref = `/${encodeURIComponent(board)}`;
     const isAuthor = viewer !== undefined && viewer.id === post.authorId;
@@ -84,7 +85,17 @@ async function PostContent({ params }: Pick<PageProps<"/[board]/[post]">, "param
                         </div>
                     </div>
                 </header>
-                <div className={styles.content} dangerouslySetInnerHTML={{ __html: sanitizePostContent(post.content) }} />
+                <div className={styles.content} dangerouslySetInnerHTML={{ __html: sanitizePostContent(post.content, files) }} />
+                {files.length > 0 && (
+                    <section className="mt-4 pt-3 border-top" aria-labelledby="post-attachments">
+                        <h2 id="post-attachments" className="h6">첨부파일</h2>
+                        <ul className="mb-0">
+                            {files.map(({ id, url, name }) => (
+                                <li key={id} className="text-break"><a href={url} download>{name}</a></li>
+                            ))}
+                        </ul>
+                    </section>
+                )}
             </article>
             <BoardNavigation boardId={post.boardId} drawer />
         </div>

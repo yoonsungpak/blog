@@ -17,4 +17,7 @@ export const postAttachments = sqliteTable("attachments", {
     id: text("id").primaryKey(),
     postId: integer("post_id").references(() => posts.id),
     isImage: integer("is_image", { mode: "boolean" }).notNull(),
+    name: text("original_filename").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    createdAt: integer("created_at"),
 });

@@ -54,7 +54,7 @@ npm run dev
 
 ## 첨부파일
 
-- `POST /api/attachments`는 파일 하나를 `multipart/form-data`로 받습니다. `file`에 파일을 담고 `isImage`로 이미지와 일반 파일을 구분합니다. 여러 개를 선택하면 프런트에서 파일별로 업로드하며, 최대 크기는 파일당 50 MiB입니다.
+- `POST /api/attachments`는 파일 하나를 `multipart/form-data`로 받습니다. `file`에 파일을 담고 `isImage`로 이미지와 일반 파일을 구분합니다. 일반 첨부파일은 글당 최대 5개, 합계 50 MB입니다. 본문 이미지는 이 한도에서 제외되며 파일당 최대 10 MB입니다. 용량은 1 MB를 1,048,576바이트로 계산합니다.
 - 업로드한 파일은 `GET /api/attachments/{id}`로 조회합니다. 게시글에 첨부한 파일의 접근 권한은 게시판 공개 여부와 사용자 권한에 따라 결정됩니다.
 - 파일은 백엔드 실행 디렉터리의 `uploads/`에 저장됩니다. 위 실행 예시에서는 `backend/uploads/`이며, Spring 설정의 `blog.attachments.storage-directory` 속성으로 변경할 수 있습니다.
 
