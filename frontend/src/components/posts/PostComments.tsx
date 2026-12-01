@@ -1,0 +1,219 @@
+"use client";
+
+import { type SubmitEvent, useEffect, useId, useState } from "react";
+import styles from "./PostComments.module.css";
+
+type Comment = {
+    id: number;
+    parentId: number | null;
+    nickname: string;
+    content: string;
+    isGuest: boolean;
+    isPostAuthor?: boolean;
+    ipPrefix?: string | null;
+    createdAt: string;
+};
+
+const dateFormat = new Intl.DateTimeFormat("ko-KR", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Seoul",
+});
+
+function guestIpPrefix(comment: Comment) {
+    if (!comment.isGuest || !comment.ipPrefix) return null;
+    const prefix = comment.ipPrefix.replace(/\/16$/, "");
+    if (/^\d{1,3}\.\d{1,3}$/.test(prefix) && prefix.split(".").every((part) => Number(part) <= 255)) {
+        return prefix;
+    }
+    if (/^[\da-f]{1,4}(?:::)?$/i.test(prefix)) return prefix;
+    return null;
+}
+
+function CommentMessage({ comment }: { comment: Comment }) {
+    const prefix = guestIpPrefix(comment);
+    const date = new Date(comment.createdAt);
+    return (
+        <>
+            <div className="d-flex flex-wrap align-items-baseline gap-2">
+                <strong className="text-break">{comment.nickname}</strong>
+                {!comment.isGuest && comment.isPostAuthor === true && <span className={styles.authorBadge}>작성자</span>}
+                {prefix && <span className="small text-body-secondary">({prefix})</span>}
+                {!Number.isNaN(date.getTime()) && (
+                    <time className="small text-body-secondary" dateTime={date.toISOString()}>{dateFormat.format(date)}</time>
+                )}
+            </div>
+            <p className={styles.message}>{comment.content}</p>
+        </>
+    );
+}
+
+function CommentComposer({ endpoint, signedIn, parentId, onPosted, onCancel }: {
+    endpoint: string;
+    signedIn: boolean;
+    parentId?: number;
+    onPosted: () => void;
+    onCancel?: () => void;
+}) {
+    const fieldId = useId();
+    const [pending, setPending] = useState(false);
+    const [error, setError] = useState("");
+    const label = parentId === undefined ? "댓글" : "대댓글";
+
+    async function submit(event: SubmitEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (pending) return;
+        const form = event.currentTarget;
+        const fields = new FormData(form);
+        const content = String(fields.get("content") ?? "").trim();
+        const nickname = String(fields.get("nickname") ?? "").trim();
+        const password = String(fields.get("password") ?? "");
+        if (!content || (!signedIn && (!nickname || !password.trim()))) {
+            setError(signedIn ? "내용을 입력해 주세요." : "닉네임과 비밀번호, 내용을 입력해 주세요.");
+            return;
+        }
+
+        setPending(true);
+        setError("");
+        try {
+            const response = await fetch(endpoint, {
+                method: "POST",
+                redirect: "error",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    content,
+                    ...(parentId !== undefined && { parent_id: parentId }),
+                    ...(!signedIn && { nickname, password }),
+                }),
+            });
+            if (!response.ok) {
+                const body = await response.json().catch(() => null);
+                setError(typeof body?.message === "string" ? body.message : `${label}을 등록하지 못했습니다.`);
+                return;
+            }
+            form.reset();
+            onPosted();
+        } catch {
+            setError("서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+        } finally {
+            setPending(false);
+        }
+    }
+
+    return (
+        <form className="d-grid gap-2" method="post" onSubmit={submit}>
+            <fieldset className="d-grid gap-2" disabled={pending}>
+                {!signedIn && (
+                    <div className="row g-2">
+                        <div className="col-sm-6">
+                            <label className="form-label small mb-1" htmlFor={`${fieldId}-nickname`}>닉네임</label>
+                            <input className="form-control" id={`${fieldId}-nickname`} name="nickname" required />
+                        </div>
+                        <div className="col-sm-6">
+                            <label className="form-label small mb-1" htmlFor={`${fieldId}-password`}>비밀번호</label>
+                            <input className="form-control" id={`${fieldId}-password`} name="password" type="password"
+                                autoComplete="new-password" required />
+                        </div>
+                    </div>
+                )}
+                <div>
+                    <label className="form-label small mb-1" htmlFor={`${fieldId}-content`}>{label} 내용</label>
+                    <textarea className="form-control" id={`${fieldId}-content`} name="content" rows={3} required />
+                </div>
+            </fieldset>
+            {error && <p className="small text-danger mb-0" role="alert">{error}</p>}
+            <div className="d-flex justify-content-end gap-2">
+                {onCancel && <button className="btn btn-sm btn-outline-secondary" type="button"
+                    disabled={pending} onClick={onCancel}>취소</button>}
+                <button className="btn btn-sm btn-dark" type="submit" disabled={pending}>
+                    {pending ? "등록 중…" : `${label} 등록`}
+                </button>
+            </div>
+        </form>
+    );
+}
+
+export default function PostComments({ postId, signedIn }: { postId: number; signedIn: boolean }) {
+    const endpoint = `/api/posts/${postId}/comments`;
+    const [comments, setComments] = useState<Comment[]>();
+    const [loadFailed, setLoadFailed] = useState(false);
+    const [revision, setRevision] = useState(0);
+    const [replyTo, setReplyTo] = useState<number | null>(null);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        async function load() {
+            try {
+                const response = await fetch(endpoint, { cache: "no-store", signal: controller.signal });
+                if (!response.ok) throw new Error("Comment list request failed");
+                const { data } = await response.json();
+                if (!Array.isArray(data?.comments)) throw new Error("Invalid comment list");
+                if (!controller.signal.aborted) {
+                    setComments(data.comments);
+                    setLoadFailed(false);
+                }
+            } catch {
+                if (!controller.signal.aborted) setLoadFailed(true);
+            }
+        }
+        void load();
+        return () => controller.abort();
+    }, [endpoint, revision]);
+
+    function reload() {
+        setLoadFailed(false);
+        setRevision((current) => current + 1);
+    }
+
+    const roots: Comment[] = [];
+    const replies = new Map<number, Comment[]>();
+    for (const comment of comments ?? []) {
+        if (comment.parentId === null) {
+            roots.push(comment);
+        } else {
+            const siblings = replies.get(comment.parentId);
+            if (siblings) siblings.push(comment);
+            else replies.set(comment.parentId, [comment]);
+        }
+    }
+
+    return (
+        <section className="mt-5 pt-4 border-top" aria-labelledby="post-comments">
+            <h2 className="h5 mb-3" id="post-comments">댓글</h2>
+            {loadFailed ? (
+                <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
+                    <p className="small text-body-secondary mb-0" role="status">댓글을 불러오지 못했습니다.</p>
+                    <button type="button" className="btn btn-sm btn-outline-secondary" onClick={reload}>다시 시도</button>
+                </div>
+            ) : !comments ? <p className="small text-body-secondary" role="status">댓글을 불러오는 중…</p>
+                : roots.length === 0 && <p className="small text-body-secondary">아직 댓글이 없습니다.</p>}
+            {roots.length > 0 && (
+                <ol className="list-unstyled mb-4">
+                    {roots.map((comment) => (
+                        <li key={comment.id} className="border-bottom py-3">
+                            <CommentMessage comment={comment} />
+                            <button className="btn btn-sm btn-outline-secondary mt-2" type="button"
+                                aria-expanded={replyTo === comment.id}
+                                onClick={() => setReplyTo(replyTo === comment.id ? null : comment.id)}>답글</button>
+                            {replies.has(comment.id) && (
+                                <ol className={`list-unstyled ${styles.replies}`} aria-label="대댓글">
+                                    {replies.get(comment.id)?.map((reply) => (
+                                        <li key={reply.id} className="mb-3"><CommentMessage comment={reply} /></li>
+                                    ))}
+                                </ol>
+                            )}
+                            {replyTo === comment.id && (
+                                <div className={styles.replies}>
+                                    <CommentComposer key={comment.id} endpoint={endpoint} signedIn={signedIn}
+                                        parentId={comment.id} onCancel={() => setReplyTo(null)}
+                                        onPosted={() => { setReplyTo(null); reload(); }} />
+                                </div>
+                            )}
+                        </li>
+                    ))}
+                </ol>
+            )}
+            <CommentComposer endpoint={endpoint} signedIn={signedIn} onPosted={reload} />
+        </section>
+    );
+}

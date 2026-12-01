@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import DeletePostButton from "@/components/posts/DeletePostButton";
 import BoardNavigation from "@/components/posts/PostFeed/BoardNavigation";
+import PostComments from "@/components/posts/PostComments";
 import PostReadingProgress from "@/components/posts/PostReadingProgress";
 import { sanitizePostContent } from "@/lib/post/postContent";
 import { findPostAttachments, findVisiblePost } from "@/lib/post/repository/PostRepository";
@@ -111,6 +112,7 @@ async function PostContent({ params }: Pick<PageProps<"/[board]/[post]">, "param
                         </ul>
                     </section>
                 )}
+                <PostComments key={post.id} postId={post.id} signedIn={Boolean(viewer)} />
             </article>
             <BoardNavigation boardId={post.boardId} drawer />
         </div>

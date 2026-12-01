@@ -1,0 +1,21 @@
+.message {
+    margin: 0.375rem 0 0;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.authorBadge {
+    padding: 0.125rem 0.375rem;
+    border-radius: 0.25rem;
+    background: var(--accent-tint);
+    color: var(--accent-text);
+    font-size: 0.75rem;
+    font-weight: 650;
+}
+
+.replies {
+    margin: 0.875rem 0 0;
+    margin-inline-start: 0.375rem;
+    padding-inline-start: 0.875rem;
+    border-inline-start: 2px solid var(--bs-border-color);
+}
