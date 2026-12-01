@@ -4,7 +4,7 @@ import BoardRepository from "@/lib/board/repository/BoardRepository";
 import { getPostEditorUser } from "@/lib/user/service/UserService";
 import WritePostForm from "./WritePostForm";
 
-export const metadata = { title: "글 작성 | Blog" };
+export const metadata = { title: "글 작성" };
 
 export default function WritePage({ searchParams }: PageProps<"/write">) {
     return <Suspense fallback={null}><WritePageContent searchParams={searchParams} /></Suspense>;

@@ -6,7 +6,7 @@ import { findPostAttachmentDraft, findVisiblePost } from "@/lib/post/repository/
 import { getPostEditorUser } from "@/lib/user/service/UserService";
 import EditPostForm from "./EditPostForm";
 
-export const metadata = { title: "글 수정 | Blog" };
+export const metadata = { title: "글 수정" };
 
 export default function EditPage({ params }: PageProps<"/[board]/[post]/edit">) {
     return <Suspense fallback={null}><EditPageContent params={params} /></Suspense>;

@@ -49,16 +49,16 @@
 }
 
 .editor :global(.form-control:focus) {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 2px #28533c30;
+    border-color: var(--accent-text);
+    box-shadow: 0 0 0 2px var(--accent-shadow);
 }
 
 .primary {
-    --bs-btn-color: white;
+    --bs-btn-color: var(--accent-on);
     --bs-btn-bg: var(--accent);
-    --bs-btn-hover-color: white;
-    --bs-btn-hover-bg: #1c3d2c;
-    --bs-btn-disabled-color: white;
+    --bs-btn-hover-color: var(--accent-on);
+    --bs-btn-hover-bg: var(--accent-hover);
+    --bs-btn-disabled-color: var(--accent-on);
     --bs-btn-disabled-bg: var(--accent);
 }
 
@@ -123,9 +123,9 @@
 }
 
 .orderList li[data-dragging="true"] {
-    border-color: var(--accent);
+    border-color: var(--accent-text);
     border-style: dashed;
-    background: #e9f1e8;
+    background: var(--accent-tint);
 }
 
 .orderList li[data-dragging="true"] > * {
@@ -163,7 +163,7 @@
     border-radius: 0.5rem;
     background: var(--paper);
     box-shadow: 0 6px 18px #15251b40;
-    color: var(--accent);
+    color: var(--accent-text);
     font-weight: 650;
     pointer-events: none;
 }

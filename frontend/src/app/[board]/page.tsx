@@ -6,7 +6,7 @@ import BoardRepository from "@/lib/board/repository/BoardRepository";
 
 export async function generateMetadata({ params }: PageProps<"/[board]">): Promise<Metadata> {
     const [{ board }, boards] = await Promise.all([params, new BoardRepository().findVisible()]);
-    return boards.some(({ url }) => url === board) ? {} : { title: "404 | Blog" };
+    return boards.some(({ url }) => url === board) ? {} : { title: "404" };
 }
 
 export default function BoardPage({ params, searchParams }: PageProps<"/[board]">) {

@@ -1,22 +1,21 @@
 import Image from "next/image";
+import { getSiteSettings } from "@/lib/site-settings/siteSettings";
 import styles from "./Profile.module.css";
 
-const profile: { name: string; bio: string; photo: string | null } = {
-    name: "샘플 프로필",
-    bio: "웹 개발과 일상에서 배운 것을 기록하는 예시 블로그입니다.",
-    // Set a path relative to public/, for example "/profile.jpg".
-    photo: null,
-};
+export default async function Profile() {
+    const { profileName, profileBio, profileImage } = await getSiteSettings();
+    if (!profileName && !profileBio && !profileImage) return null;
 
-export default function Profile() {
     return (
         <section className={`${styles.profile} d-flex align-items-center gap-3`} aria-label="프로필">
-            <div className={styles.avatar} aria-hidden="true">
-                {profile.photo ? <Image src={profile.photo} alt="" width={64} height={64} /> : profile.name[0]}
-            </div>
+            {profileImage ? (
+                <Image className={`${styles.avatar} ${styles.avatarImage}`} src={profileImage}
+                    alt={profileName ? `${profileName}의 프로필 사진` : "프로필 사진"}
+                    width={64} height={64} unoptimized />
+            ) : profileName && <div className={styles.avatar} aria-hidden="true">{[...profileName][0]}</div>}
             <div>
-                <p className={styles.profileName}>{profile.name}</p>
-                <p className={styles.profileBio}>{profile.bio}</p>
+                {profileName && <p className={styles.profileName}>{profileName}</p>}
+                {profileBio && <p className={styles.profileBio}>{profileBio}</p>}
             </div>
         </section>
     );

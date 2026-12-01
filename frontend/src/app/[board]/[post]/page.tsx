@@ -48,7 +48,7 @@ export default function PostPage({ params }: PageProps<"/[board]/[post]">) {
 export async function generateMetadata({ params }: PageProps<"/[board]/[post]">): Promise<Metadata> {
     const { board, post: id } = await params;
     const post = await findVisiblePost(board, id);
-    return { title: post?.title ?? "404 | Blog" };
+    return { title: post?.title ?? "404" };
 }
 
 async function PostContent({ params }: Pick<PageProps<"/[board]/[post]">, "params">) {

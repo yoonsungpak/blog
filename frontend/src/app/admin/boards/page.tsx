@@ -18,7 +18,7 @@ const hasAdminAccess = cache(async () => {
 });
 
 export async function generateMetadata(): Promise<Metadata> {
-    return { title: await hasAdminAccess() ? "게시판 관리 | Blog" : "404 | Blog" };
+    return { title: await hasAdminAccess() ? "게시판 관리" : "404" };
 }
 
 async function AdminBoards({ searchParams }: Pick<PageProps<"/admin/boards">, "searchParams">) {

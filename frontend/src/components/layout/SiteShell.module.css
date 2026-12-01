@@ -25,15 +25,13 @@
 }
 
 .wordmark {
+    min-width: 0;
+    overflow-wrap: anywhere;
     font-size: 2rem;
     font-weight: 700;
     line-height: 1;
     letter-spacing: -0.045em;
     text-decoration: none;
-}
-
-.wordmark span {
-    color: var(--accent);
 }
 
 .actions {
@@ -79,7 +77,7 @@ button.authAction {
 }
 
 .search input:focus {
-    border-color: var(--accent);
+    border-color: var(--accent-text);
     box-shadow: 0 0 0 2px var(--accent);
 }
 
@@ -136,7 +134,7 @@ button.authAction {
 
 .footer {
     padding-block: 1.5rem;
-    background: #e9f1e8;
-    color: var(--accent);
+    background: var(--accent-tint);
+    color: var(--accent-text);
     font-size: 0.875rem;
 }

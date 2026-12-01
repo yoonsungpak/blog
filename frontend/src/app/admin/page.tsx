@@ -12,7 +12,7 @@ const hasAdminAccess = cache(async () => {
 });
 
 export async function generateMetadata(): Promise<Metadata> {
-    return { title: await hasAdminAccess() ? "관리자 | Blog" : "404 | Blog" };
+    return { title: await hasAdminAccess() ? "관리자" : "404" };
 }
 
 async function AdminMenu() {
@@ -24,6 +24,12 @@ async function AdminMenu() {
         <section className="py-5" aria-labelledby="admin-title">
             <h1 id="admin-title" className="h3 mb-4">관리자 메뉴</h1>
             <nav className="row g-3" aria-labelledby="admin-title">
+                <div className="col-12 col-sm-6">
+                    <Link className={styles.card} href="/admin/site-settings">
+                        <h2>사이트 설정 <span aria-hidden="true">→</span></h2>
+                        <p>사이트 제목과 소개, 공개 프로필을 변경합니다.</p>
+                    </Link>
+                </div>
                 <div className="col-12 col-sm-6">
                     <Link className={styles.card} href="/admin/users">
                         <h2>사용자 관리 <span aria-hidden="true">→</span></h2>

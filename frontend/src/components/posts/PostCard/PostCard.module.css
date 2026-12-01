@@ -5,7 +5,7 @@
 
 .postRow:focus-within h2 a,
 .postRow:hover h2 a {
-    color: var(--accent);
+    color: var(--accent-text);
 }
 
 .boardLabel {
@@ -13,7 +13,7 @@
     align-items: center;
     gap: 0.35rem;
     margin-bottom: 0.45rem;
-    color: var(--accent);
+    color: var(--accent-text);
     font-size: 0.875rem;
 }
 

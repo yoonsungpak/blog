@@ -9,16 +9,16 @@
     place-items: center;
     overflow: hidden;
     border-radius: 50%;
-    background: #e9f1e8;
-    color: var(--accent);
+    background: var(--accent-tint);
+    color: var(--accent-text);
     font-size: 1.75rem;
     font-weight: 700;
     line-height: 1;
 }
 
-.avatar img {
-    width: 100%;
-    height: 100%;
+.avatarImage {
+    width: 4rem;
+    height: 4rem;
     object-fit: cover;
 }
 
@@ -26,9 +26,12 @@
     margin-bottom: 0.2rem;
     font-size: 1.125rem;
     font-weight: 750;
+    overflow-wrap: anywhere;
 }
 
 .profileBio {
     margin: 0;
     color: var(--muted);
+    overflow-wrap: anywhere;
+    white-space: pre-line;
 }

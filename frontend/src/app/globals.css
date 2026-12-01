@@ -4,6 +4,12 @@
     --muted: #565e53;
     --line: #aeb4a7;
     --accent: #28533c;
+    --accent-text: var(--accent);
+    --accent-on: #fff;
+    --accent-hover-target: #000;
+    --accent-hover: color-mix(in srgb, var(--accent), var(--accent-hover-target) 12%);
+    --accent-tint: color-mix(in srgb, var(--accent) 11%, var(--paper));
+    --accent-shadow: color-mix(in srgb, var(--accent) 19%, transparent);
     --bs-body-font-family: system-ui, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans CJK KR", sans-serif;
     --bs-body-bg: var(--paper);
     --bs-body-color: var(--ink);
@@ -15,11 +21,11 @@ a {
 }
 
 a:hover {
-    color: var(--accent);
+    color: var(--accent-text);
 }
 
 :focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 5px;
 }
 
@@ -39,7 +45,7 @@ a:hover {
 }
 
 .post-editor:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: -2px;
 }
 

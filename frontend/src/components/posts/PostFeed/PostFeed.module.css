@@ -31,7 +31,7 @@
     border: 1px solid #dce4db;
     border-radius: 0.625rem;
     background: transparent;
-    color: var(--accent);
+    color: var(--accent-text);
     font-weight: 650;
 }
 
@@ -52,7 +52,7 @@
     border: 1px solid #dce4db;
     border-radius: .75rem;
     background: var(--paper);
-    color: var(--accent);
+    color: var(--accent-text);
     font-weight: 650;
     box-shadow: 0 4px 16px #20251e1f;
 }
@@ -136,13 +136,13 @@
 
 .boardMenu a:hover,
 .boardCategory summary:hover {
-    background: #edf2eb;
-    color: var(--accent);
+    background: var(--accent-tint);
+    color: var(--accent-text);
 }
 
 .boardMenu a[aria-current="page"] {
-    background: #e2ede2;
-    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 16%, var(--paper));
+    color: var(--accent-text);
     box-shadow: inset 2px 0 var(--accent);
 }
 

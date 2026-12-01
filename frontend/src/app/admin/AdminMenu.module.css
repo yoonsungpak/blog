@@ -9,7 +9,7 @@
 }
 
 .card:is(:hover, :focus-visible) {
-    border-color: var(--accent);
+    border-color: var(--accent-text);
     background: #f1f5ef;
     color: var(--ink);
 }
@@ -24,7 +24,7 @@
 }
 
 .card h2 span {
-    color: var(--accent);
+    color: var(--accent-text);
 }
 
 .card p {

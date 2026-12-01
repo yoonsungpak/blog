@@ -7,7 +7,7 @@ import { getCurrentUser } from "@/lib/user/service/UserService";
 import AccountNicknameForm from "./AccountNicknameForm";
 import AccountPasswordModal from "./AccountPasswordModal";
 
-export const metadata: Metadata = { title: "마이페이지 | Blog" };
+export const metadata: Metadata = { title: "마이페이지" };
 
 const roleLabels = { VISITOR: "방문자", WRITER: "작성자", ADMIN: "관리자" };
 const joinedDate = new Intl.DateTimeFormat("ko-KR", { dateStyle: "medium", timeZone: "Asia/Seoul" });

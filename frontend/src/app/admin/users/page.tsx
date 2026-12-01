@@ -16,7 +16,7 @@ const hasAdminAccess = cache(async () => {
 });
 
 export async function generateMetadata(): Promise<Metadata> {
-    return { title: await hasAdminAccess() ? "사용자 관리 | Blog" : "404 | Blog" };
+    return { title: await hasAdminAccess() ? "사용자 관리" : "404" };
 }
 
 async function AdminUsers() {

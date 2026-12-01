@@ -2,19 +2,21 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import LogoutButton from "@/components/auth/LogoutButton";
 import { getSessionBySid } from "@/lib/auth/getCurrentSession";
+import { getSiteSettings } from "@/lib/site-settings/siteSettings";
 import UserService from "@/lib/user/service/UserService";
 import styles from "./SiteShell.module.css";
 
 export default async function Navbar() {
     const sid = (await cookies()).get("sid")?.value;
-    const [session, isAdmin] = await Promise.all([
+    const [session, isAdmin, { siteTitle }] = await Promise.all([
         getSessionBySid(sid),
         sid ? new UserService().isAdmin(sid).catch(() => false) : false,
+        getSiteSettings(),
     ]);
 
     return (
         <nav className={styles.navbar} aria-label="주 메뉴">
-            <Link className={styles.wordmark} href="/">blog<span>.</span></Link>
+            <Link className={styles.wordmark} href="/">{siteTitle}</Link>
             <div className={styles.actions}>
                 <div className={styles.account}>
                     {session

@@ -29,7 +29,7 @@
     appearance: none;
     border: 0;
     background: transparent;
-    color: var(--accent);
+    color: var(--accent-text);
     pointer-events: none;
 }
 

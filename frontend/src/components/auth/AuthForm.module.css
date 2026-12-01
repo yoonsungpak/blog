@@ -12,16 +12,16 @@
 }
 
 .submit {
-    --bs-btn-color: #fff;
+    --bs-btn-color: var(--accent-on);
     --bs-btn-bg: var(--accent);
     --bs-btn-border-color: var(--accent);
-    --bs-btn-hover-color: #fff;
-    --bs-btn-hover-bg: #204331;
-    --bs-btn-hover-border-color: #204331;
-    --bs-btn-active-color: #fff;
-    --bs-btn-active-bg: #204331;
-    --bs-btn-active-border-color: #204331;
-    --bs-btn-disabled-color: #fff;
+    --bs-btn-hover-color: var(--accent-on);
+    --bs-btn-hover-bg: var(--accent-hover);
+    --bs-btn-hover-border-color: var(--accent-hover);
+    --bs-btn-active-color: var(--accent-on);
+    --bs-btn-active-bg: var(--accent-hover);
+    --bs-btn-active-border-color: var(--accent-hover);
+    --bs-btn-disabled-color: var(--accent-on);
     --bs-btn-disabled-bg: var(--accent);
     --bs-btn-disabled-border-color: var(--accent);
 }
@@ -43,6 +43,6 @@
 }
 
 .alternate a {
-    color: var(--accent);
+    color: var(--accent-text);
     font-weight: 650;
 }
