@@ -26,7 +26,7 @@ public class BoardService {
     private final CategoryService categoryService;
 
     private final Set<String> RESERVED_SLUG = Set.of(
-            "admin", "api", "login", "mypage", "write"
+            "admin", "api", "login", "mypage", "register", "test-error", "write"
     );
 
     public BoardService(BoardRepository boardRepository, CategoryService categoryService) {

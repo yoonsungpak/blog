@@ -287,11 +287,24 @@ class BoardIntegrationTests extends ApiIntegrationTestSupport {
                         .content("{\"url\":\"DEV-2\"}"))
                 .andExpect(status().isOk());
 
-        mvc.perform(patch("/api/boards/{id}", board.getId()).with(admin).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"url\":\"WRITE\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("RESERVED_SLUG"));
+        for (String url : List.of("WRITE", " REGISTER ", "TEST-ERROR")) {
+            mvc.perform(patch("/api/boards/{id}", board.getId()).with(admin).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"url\":\"%s\"}".formatted(url)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("RESERVED_SLUG"));
+        }
         assertThat(boardRepository.findById(board.getId()).orElseThrow().getUrl()).isEqualTo("dev-2");
+    }
+
+    @Test
+    void boardCreationRejectsReservedApplicationRoutes() throws Exception {
+        var admin = mockAdmin();
+        for (String url : List.of("register", "test-error")) {
+            mvc.perform(post("/api/boards/").with(admin).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"name\":\"개발 기록\",\"url\":\"%s\"}".formatted(url)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("RESERVED_SLUG"));
+        }
     }
 
     @Test
