@@ -26,14 +26,16 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-aspectj'
 	implementation 'com.googlecode.owasp-java-html-sanitizer:owasp-java-html-sanitizer:20261107.1'
 	implementation 'org.bouncycastle:bcprov-jdk18on:1.87'
-	implementation 'org.apache.tika:tika-core:3.4.0'
-	implementation 'org.apache.tika:tika-parsers-standard-package:3.4.0'
+	implementation 'org.apache.tika:tika-core:4.2.0'
+	implementation platform('org.apache.tika:tika-bom:4.2.0')
+	runtimeOnly 'org.apache.tika:tika-parser-microsoft-module'
+	runtimeOnly 'org.apache.tika:tika-parser-pkg-module'
 	runtimeOnly 'org.hibernate.orm:hibernate-community-dialects'
 	runtimeOnly 'org.xerial:sqlite-jdbc'
-	testImplementation 'org.springframework.boot:spring-boot-starter-test'
-	testImplementation 'org.springframework.security:spring-security-test'
 	compileOnly 'org.projectlombok:lombok'
 	annotationProcessor 'org.projectlombok:lombok'
+	testImplementation 'org.springframework.boot:spring-boot-starter-test'
+	testImplementation 'org.springframework.security:spring-security-test'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 

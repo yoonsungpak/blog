@@ -1,6 +1,7 @@
 package ng.yoonsu.blog;
 
 import com.jayway.jsonpath.JsonPath;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -10,7 +11,10 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.ArrayList;
+import java.util.Map;
 import java.util.UUID;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import ng.yoonsu.blog.attachment.domain.Attachment;
 import ng.yoonsu.blog.attachment.dto.create.CreateAttachmentRequestDto;
 import ng.yoonsu.blog.attachment.repository.AttachmentRepository;
@@ -84,6 +88,46 @@ class AttachmentIntegrationTests {
     @BeforeEach
     void setUp() {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+    }
+
+    @Test
+    void detectsAnOfficeDocumentFromItsContents() throws Exception {
+        var author = saveUser("office-writer", Role.WRITER);
+        var entries = Map.of(
+                "[Content_Types].xml", """
+                        <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+                          <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+                          <Override PartName="/word/document.xml"
+                            ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+                        </Types>
+                        """,
+                "_rels/.rels", """
+                        <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+                          <Relationship Id="rId1" Target="word/document.xml"
+                            Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"/>
+                        </Relationships>
+                        """,
+                "word/document.xml", """
+                        <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+                          <w:body><w:p><w:r><w:t>Test document</w:t></w:r></w:p></w:body>
+                        </w:document>
+                        """);
+        var bytes = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(bytes)) {
+            for (var entry : entries.entrySet()) {
+                zip.putNextEntry(new ZipEntry(entry.getKey()));
+                zip.write(entry.getValue().getBytes(StandardCharsets.UTF_8));
+                zip.closeEntry();
+            }
+        }
+        var file = new MockMultipartFile("file", "document.docx", "application/octet-stream", bytes.toByteArray());
+
+        var response = mvc.perform(multipart("/api/attachments").file(file).param("isImage", "false")
+                        .with(loggedInAs(author.getId())))
+                .andExpect(status().isCreated()).andReturn();
+        String id = JsonPath.read(response.getResponse().getContentAsString(), "$.data.attachment.id");
+        assertThat(attachmentRepository.findById(id).orElseThrow().getContentType())
+                .isEqualTo("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
     }
 
     @Test
