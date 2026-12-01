@@ -30,10 +30,12 @@ export default async function Navbar() {
                         </>
                         : <Link className={styles.authAction} href="/login">로그인</Link>}
                 </div>
-                <div className={styles.search}>
+                <form className={`${styles.search} d-flex gap-1`} action="/search" method="get" role="search">
                     <label className="visually-hidden" htmlFor="post-search">글 검색</label>
-                    <input className="form-control" id="post-search" type="search" placeholder="글 검색" />
-                </div>
+                    <input className="form-control" id="post-search" name="q" type="search"
+                        placeholder="글 검색" maxLength={100} required />
+                    <button className="btn btn-sm btn-outline-secondary text-nowrap" type="submit">검색</button>
+                </form>
             </div>
         </nav>
     );

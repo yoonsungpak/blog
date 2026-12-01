@@ -35,7 +35,8 @@ public class SiteSettingsSchema implements ApplicationRunner {
                 .build()) {
             var metadata = new MetadataSources(registry).addAnnotatedClass(SiteSettings.class).buildMetadata();
             SchemaManagementToolCoordinator.process(metadata, registry,
-                    Map.of(AvailableSettings.HBM2DDL_AUTO, "update"), null);
+                    Map.of(AvailableSettings.HBM2DDL_AUTO, "update",
+                            AvailableSettings.HBM2DDL_JDBC_METADATA_EXTRACTOR_STRATEGY, "individually"), null);
         }
         service.initialize();
     }

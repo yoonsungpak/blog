@@ -1,5 +1,5 @@
 import "server-only";
-import { and, count, desc, eq, isNull, ne } from "drizzle-orm";
+import { and, count, desc, eq, isNull, like, ne, notLike } from "drizzle-orm";
 import { cache } from "react";
 import { boards } from "@/lib/board/domain/Boards";
 import { canViewPrivateBoards } from "@/lib/board/repository/BoardRepository";
@@ -36,6 +36,42 @@ export async function findPublicPostBatch(limit: number) {
         .orderBy(posts.id)
         .limit(limit)
         .all();
+}
+
+export async function searchVisiblePosts(query: string, page: number, pageSize: number) {
+    const includePrivate = await canViewPrivateBoards();
+    const db = getDb();
+    const visible = visiblePostFilter(includePrivate);
+    const offset = (page - 1) * pageSize;
+    const limit = pageSize + 1;
+    const order = [desc(posts.createdAt), desc(posts.id)];
+    const selectPosts = () => db.select(feedFields).from(posts)
+        .innerJoin(boards, eq(posts.boardId, boards.id));
+
+    // Match literal percent and underscore characters without exposing LIKE wildcards.
+    if (/[%_]/.test(query)) {
+        const term = query.toLowerCase();
+        const titles = [];
+        const bodies = [];
+        for (const row of selectPosts().where(visible).orderBy(...order).all()) {
+            if (row.title.toLowerCase().includes(term)) titles.push(row);
+            else if (row.content.toLowerCase().includes(term)) bodies.push(row);
+        }
+        const matches = [...titles, ...bodies];
+        return { rows: matches.slice(offset, offset + pageSize), hasNext: matches.length > offset + pageSize };
+    }
+
+    const pattern = `%${query}%`;
+    const titles = and(visible, like(posts.title, pattern));
+    const rows = selectPosts().where(titles).orderBy(...order).limit(limit).offset(offset).all();
+    if (rows.length < limit) {
+        const { total = 0 } = db.select({ total: count() }).from(posts)
+            .innerJoin(boards, eq(posts.boardId, boards.id)).where(titles).get() ?? {};
+        rows.push(...selectPosts()
+            .where(and(visible, notLike(posts.title, pattern), like(posts.content, pattern)))
+            .orderBy(...order).limit(limit - rows.length).offset(Math.max(0, offset - total)).all());
+    }
+    return { rows: rows.slice(0, pageSize), hasNext: rows.length > pageSize };
 }
 
 export async function findVisibleBoardPostPage(boardId: number, page: number, pageSize: number) {
