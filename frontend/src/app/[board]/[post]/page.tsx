@@ -112,7 +112,7 @@ async function PostContent({ params }: Pick<PageProps<"/[board]/[post]">, "param
                         </ul>
                     </section>
                 )}
-                <PostComments key={post.id} postId={post.id} signedIn={Boolean(viewer)} />
+                <PostComments key={post.id} boardSlug={board} postId={post.id} signedIn={Boolean(viewer)} />
             </article>
             <BoardNavigation boardId={post.boardId} drawer />
         </div>

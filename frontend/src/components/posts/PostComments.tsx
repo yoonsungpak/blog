@@ -3,16 +3,39 @@
 import { type SubmitEvent, useEffect, useId, useState } from "react";
 import styles from "./PostComments.module.css";
 
-type Comment = {
+type CommentMessageData = {
     id: number;
-    parentId: number | null;
     nickname: string;
     content: string;
     isGuest: boolean;
-    isPostAuthor?: boolean;
-    ipPrefix?: string | null;
+    isPostAuthor: boolean;
+    ipPrefix?: string;
     createdAt: string;
 };
+
+type RootComment = CommentMessageData & {
+    parentId: null;
+    replies: (CommentMessageData & { parentId: number })[];
+};
+
+function isCommentMessage(value: unknown): value is CommentMessageData {
+    if (!value || typeof value !== "object") return false;
+    const comment = value as Partial<CommentMessageData>;
+    return Number.isSafeInteger(comment.id)
+        && typeof comment.nickname === "string"
+        && typeof comment.content === "string"
+        && typeof comment.isGuest === "boolean"
+        && typeof comment.isPostAuthor === "boolean"
+        && typeof comment.createdAt === "string"
+        && (comment.ipPrefix === undefined || typeof comment.ipPrefix === "string");
+}
+
+function isRootComment(value: unknown): value is RootComment {
+    if (!isCommentMessage(value)) return false;
+    const root = value as Partial<RootComment>;
+    return root.parentId === null && Array.isArray(root.replies)
+        && root.replies.every((reply) => isCommentMessage(reply) && reply.parentId === root.id);
+}
 
 const dateFormat = new Intl.DateTimeFormat("ko-KR", {
     dateStyle: "medium",
@@ -20,7 +43,7 @@ const dateFormat = new Intl.DateTimeFormat("ko-KR", {
     timeZone: "Asia/Seoul",
 });
 
-function guestIpPrefix(comment: Comment) {
+function guestIpPrefix(comment: CommentMessageData) {
     if (!comment.isGuest || !comment.ipPrefix) return null;
     const prefix = comment.ipPrefix.replace(/\/16$/, "");
     if (/^\d{1,3}\.\d{1,3}$/.test(prefix) && prefix.split(".").every((part) => Number(part) <= 255)) {
@@ -30,7 +53,7 @@ function guestIpPrefix(comment: Comment) {
     return null;
 }
 
-function CommentMessage({ comment }: { comment: Comment }) {
+function CommentMessage({ comment }: { comment: CommentMessageData }) {
     const prefix = guestIpPrefix(comment);
     const date = new Date(comment.createdAt);
     return (
@@ -82,7 +105,7 @@ function CommentComposer({ endpoint, signedIn, parentId, onPosted, onCancel }: {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     content,
-                    ...(parentId !== undefined && { parent_id: parentId }),
+                    ...(parentId !== undefined && { parent_id: String(parentId) }),
                     ...(!signedIn && { nickname, password }),
                 }),
             });
@@ -107,18 +130,18 @@ function CommentComposer({ endpoint, signedIn, parentId, onPosted, onCancel }: {
                     <div className="row g-2">
                         <div className="col-sm-6">
                             <label className="form-label small mb-1" htmlFor={`${fieldId}-nickname`}>닉네임</label>
-                            <input className="form-control" id={`${fieldId}-nickname`} name="nickname" required />
+                            <input className="form-control" id={`${fieldId}-nickname`} name="nickname" maxLength={255} required />
                         </div>
                         <div className="col-sm-6">
                             <label className="form-label small mb-1" htmlFor={`${fieldId}-password`}>비밀번호</label>
                             <input className="form-control" id={`${fieldId}-password`} name="password" type="password"
-                                autoComplete="new-password" required />
+                                autoComplete="new-password" maxLength={255} required />
                         </div>
                     </div>
                 )}
                 <div>
                     <label className="form-label small mb-1" htmlFor={`${fieldId}-content`}>{label} 내용</label>
-                    <textarea className="form-control" id={`${fieldId}-content`} name="content" rows={3} required />
+                    <textarea className="form-control" id={`${fieldId}-content`} name="content" rows={3} maxLength={255} required />
                 </div>
             </fieldset>
             {error && <p className="small text-danger mb-0" role="alert">{error}</p>}
@@ -133,9 +156,13 @@ function CommentComposer({ endpoint, signedIn, parentId, onPosted, onCancel }: {
     );
 }
 
-export default function PostComments({ postId, signedIn }: { postId: number; signedIn: boolean }) {
-    const endpoint = `/api/posts/${postId}/comments`;
-    const [comments, setComments] = useState<Comment[]>();
+export default function PostComments({ boardSlug, postId, signedIn }: {
+    boardSlug: string;
+    postId: number;
+    signedIn: boolean;
+}) {
+    const endpoint = `/api/boards/${encodeURIComponent(boardSlug)}/posts/${postId}/comments`;
+    const [comments, setComments] = useState<RootComment[]>();
     const [loadFailed, setLoadFailed] = useState(false);
     const [revision, setRevision] = useState(0);
     const [replyTo, setReplyTo] = useState<number | null>(null);
@@ -147,9 +174,10 @@ export default function PostComments({ postId, signedIn }: { postId: number; sig
                 const response = await fetch(endpoint, { cache: "no-store", signal: controller.signal });
                 if (!response.ok) throw new Error("Comment list request failed");
                 const { data } = await response.json();
-                if (!Array.isArray(data?.comments)) throw new Error("Invalid comment list");
+                const list: unknown = data?.comments;
+                if (!Array.isArray(list) || !list.every(isRootComment)) throw new Error("Invalid comment list");
                 if (!controller.signal.aborted) {
-                    setComments(data.comments);
+                    setComments(list);
                     setLoadFailed(false);
                 }
             } catch {
@@ -165,17 +193,7 @@ export default function PostComments({ postId, signedIn }: { postId: number; sig
         setRevision((current) => current + 1);
     }
 
-    const roots: Comment[] = [];
-    const replies = new Map<number, Comment[]>();
-    for (const comment of comments ?? []) {
-        if (comment.parentId === null) {
-            roots.push(comment);
-        } else {
-            const siblings = replies.get(comment.parentId);
-            if (siblings) siblings.push(comment);
-            else replies.set(comment.parentId, [comment]);
-        }
-    }
+    const roots = comments ?? [];
 
     return (
         <section className="mt-5 pt-4 border-top" aria-labelledby="post-comments">
@@ -195,9 +213,9 @@ export default function PostComments({ postId, signedIn }: { postId: number; sig
                             <button className="btn btn-sm btn-outline-secondary mt-2" type="button"
                                 aria-expanded={replyTo === comment.id}
                                 onClick={() => setReplyTo(replyTo === comment.id ? null : comment.id)}>답글</button>
-                            {replies.has(comment.id) && (
+                            {comment.replies.length > 0 && (
                                 <ol className={`list-unstyled ${styles.replies}`} aria-label="대댓글">
-                                    {replies.get(comment.id)?.map((reply) => (
+                                    {comment.replies.map((reply) => (
                                         <li key={reply.id} className="mb-3"><CommentMessage comment={reply} /></li>
                                     ))}
                                 </ol>
