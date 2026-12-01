@@ -1,6 +1,7 @@
 package ng.yoonsu.blog.common.security.aspect;
 
 import ng.yoonsu.blog.auth.security.AuthenticatedUser;
+import ng.yoonsu.blog.common.security.annotation.AdminOnly;
 import ng.yoonsu.blog.common.security.exception.NotAdminException;
 import ng.yoonsu.blog.user.service.UserService;
 import org.aspectj.lang.annotation.Aspect;
@@ -17,8 +18,8 @@ public class AdminOnlyAspect {
         this.userService = userService;
     }
 
-    @Before("@annotation(ng.yoonsu.blog.common.security.annotation.AdminOnly)")
-    public void adminOnly() {
+    @Before(value = "@annotation(annotation)", argNames = "annotation")
+    public void adminOnly(AdminOnly annotation) {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || !authentication.isAuthenticated() ||
                 !(authentication.getPrincipal() instanceof AuthenticatedUser authenticatedUser)) {

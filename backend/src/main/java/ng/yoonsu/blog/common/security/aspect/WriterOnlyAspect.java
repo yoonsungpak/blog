@@ -1,6 +1,7 @@
 package ng.yoonsu.blog.common.security.aspect;
 
 import ng.yoonsu.blog.auth.security.AuthenticatedUser;
+import ng.yoonsu.blog.common.security.annotation.WriterOnly;
 import ng.yoonsu.blog.common.security.exception.NotWriterException;
 import ng.yoonsu.blog.user.service.UserService;
 import org.aspectj.lang.annotation.Aspect;
@@ -17,8 +18,8 @@ public class WriterOnlyAspect {
         this.userService = userService;
     }
 
-    @Before("@annotation(ng.yoonsu.blog.common.security.annotation.WriterOnly)")
-    public void writerOnly() {
+    @Before(value = "@annotation(annotation)", argNames = "annotation")
+    public void writerOnly(WriterOnly annotation) {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || !authentication.isAuthenticated() ||
                 !(authentication.getPrincipal() instanceof AuthenticatedUser authenticatedUser)) {
