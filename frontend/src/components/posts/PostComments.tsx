@@ -1,6 +1,7 @@
 "use client";
 
 import { type SubmitEvent, useEffect, useId, useState } from "react";
+import { formatExactPostTime, formatRelativePostTime } from "@/lib/post/postTime";
 import styles from "./PostComments.module.css";
 
 type CommentMessageData = {
@@ -37,12 +38,6 @@ function isRootComment(value: unknown): value is RootComment {
         && root.replies.every((reply) => isCommentMessage(reply) && reply.parentId === root.id);
 }
 
-const dateFormat = new Intl.DateTimeFormat("ko-KR", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: "Asia/Seoul",
-});
-
 function guestIpPrefix(comment: CommentMessageData) {
     if (!comment.isGuest || !comment.ipPrefix) return null;
     const prefix = comment.ipPrefix.replace(/\/16$/, "");
@@ -53,17 +48,20 @@ function guestIpPrefix(comment: CommentMessageData) {
     return null;
 }
 
-function CommentMessage({ comment }: { comment: CommentMessageData }) {
+function CommentMessage({ comment, now }: { comment: CommentMessageData; now: number }) {
     const prefix = guestIpPrefix(comment);
     const date = new Date(comment.createdAt);
+    const exact = Number.isNaN(date.getTime()) ? null : formatExactPostTime(date);
     return (
         <>
             <div className="d-flex flex-wrap align-items-baseline gap-2">
                 <strong className="text-break">{comment.nickname}</strong>
                 {!comment.isGuest && comment.isPostAuthor === true && <span className={styles.authorBadge}>작성자</span>}
                 {prefix && <span className="small text-body-secondary">({prefix})</span>}
-                {!Number.isNaN(date.getTime()) && (
-                    <time className="small text-body-secondary" dateTime={date.toISOString()}>{dateFormat.format(date)}</time>
+                {exact !== null && (
+                    <time className="small text-body-secondary" dateTime={date.toISOString()} title={exact}>
+                        {formatRelativePostTime(date, exact, now)}
+                    </time>
                 )}
             </div>
             <p className={styles.message}>{comment.content}</p>
@@ -162,7 +160,7 @@ export default function PostComments({ boardSlug, postId, signedIn }: {
     signedIn: boolean;
 }) {
     const endpoint = `/api/boards/${encodeURIComponent(boardSlug)}/posts/${postId}/comments`;
-    const [comments, setComments] = useState<RootComment[]>();
+    const [loaded, setLoaded] = useState<{ comments: RootComment[]; now: number }>();
     const [loadFailed, setLoadFailed] = useState(false);
     const [revision, setRevision] = useState(0);
     const [replyTo, setReplyTo] = useState<number | null>(null);
@@ -177,7 +175,7 @@ export default function PostComments({ boardSlug, postId, signedIn }: {
                 const list: unknown = data?.comments;
                 if (!Array.isArray(list) || !list.every(isRootComment)) throw new Error("Invalid comment list");
                 if (!controller.signal.aborted) {
-                    setComments(list);
+                    setLoaded({ comments: list, now: Date.now() });
                     setLoadFailed(false);
                 }
             } catch {
@@ -193,7 +191,6 @@ export default function PostComments({ boardSlug, postId, signedIn }: {
         setRevision((current) => current + 1);
     }
 
-    const roots = comments ?? [];
 
     return (
         <section className="mt-5 pt-4 border-top" aria-labelledby="post-comments">
@@ -203,20 +200,22 @@ export default function PostComments({ boardSlug, postId, signedIn }: {
                     <p className="small text-body-secondary mb-0" role="status">댓글을 불러오지 못했습니다.</p>
                     <button type="button" className="btn btn-sm btn-outline-secondary" onClick={reload}>다시 시도</button>
                 </div>
-            ) : !comments ? <p className="small text-body-secondary" role="status">댓글을 불러오는 중…</p>
-                : roots.length === 0 && <p className="small text-body-secondary">아직 댓글이 없습니다.</p>}
-            {roots.length > 0 && (
+            ) : !loaded ? <p className="small text-body-secondary" role="status">댓글을 불러오는 중…</p>
+                : loaded.comments.length === 0 && <p className="small text-body-secondary">아직 댓글이 없습니다.</p>}
+            {loaded && loaded.comments.length > 0 && (
                 <ol className="list-unstyled mb-4">
-                    {roots.map((comment) => (
+                    {loaded.comments.map((comment) => (
                         <li key={comment.id} className="border-bottom py-3">
-                            <CommentMessage comment={comment} />
+                            <CommentMessage comment={comment} now={loaded.now} />
                             <button className="btn btn-sm btn-outline-secondary mt-2" type="button"
                                 aria-expanded={replyTo === comment.id}
                                 onClick={() => setReplyTo(replyTo === comment.id ? null : comment.id)}>답글</button>
                             {comment.replies.length > 0 && (
                                 <ol className={`list-unstyled ${styles.replies}`} aria-label="대댓글">
                                     {comment.replies.map((reply) => (
-                                        <li key={reply.id} className="mb-3"><CommentMessage comment={reply} /></li>
+                                        <li key={reply.id} className="mb-3">
+                                            <CommentMessage comment={reply} now={loaded.now} />
+                                        </li>
                                     ))}
                                 </ol>
                             )}

@@ -8,39 +8,10 @@ import BoardNavigation from "@/components/posts/PostFeed/BoardNavigation";
 import PostComments from "@/components/posts/PostComments";
 import PostReadingProgress from "@/components/posts/PostReadingProgress";
 import { sanitizePostContent } from "@/lib/post/postContent";
+import { formatExactPostTime, formatRelativePostTime } from "@/lib/post/postTime";
 import { findPostAttachments, findVisiblePost } from "@/lib/post/repository/PostRepository";
 import { getCurrentUser } from "@/lib/user/service/UserService";
 import styles from "./page.module.css";
-
-const dateFormatter = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Seoul",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-});
-
-function formatExactPostTime(date: Date) {
-    const { year, month, day, hour, minute } = Object.fromEntries(
-        dateFormatter.formatToParts(date).map(({ type, value }) => [type, value]),
-    );
-    return `${year}-${month}-${day} ${hour}:${minute}`;
-}
-
-function formatRelativePostTime(date: Date, exact: string) {
-    const elapsed = Math.max(0, Date.now() - date.getTime());
-    const seconds = Math.floor(elapsed / 1_000);
-    const minutes = Math.floor(seconds / 60);
-    const hours = Math.floor(minutes / 60);
-    const days = Math.floor(hours / 24);
-    if (elapsed > 365 * 24 * 60 * 60 * 1_000) return exact;
-    if (days > 0) return days === 1 ? "하루 전" : `${days}일 전`;
-    if (hours > 0) return `${hours}시간 전`;
-    if (minutes > 0) return `${minutes}분 전`;
-    return seconds > 0 ? `${seconds}초 전` : "방금 전";
-}
 
 async function RelativePostTime({ date, exact }: { date: Date; exact: string }) {
     await connection();
