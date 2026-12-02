@@ -7,6 +7,7 @@ import ng.yoonsu.blog.comment.dto.create.CreateCommentRequestDto;
 import ng.yoonsu.blog.comment.dto.create.CreateCommentResponseDto;
 import ng.yoonsu.blog.comment.dto.delete.DeleteCommentRequestDto;
 import ng.yoonsu.blog.comment.dto.get.GetCommentResponseDto;
+import ng.yoonsu.blog.comment.dto.update.UpdateCommentRequestDto;
 import ng.yoonsu.blog.comment.service.CommentService;
 import ng.yoonsu.blog.common.response.ApiResponse;
 import ng.yoonsu.blog.common.security.captcha.CaptchaVerifier;
@@ -60,6 +61,15 @@ public class CommentController {
                                                 @PathVariable String commentId,
                                                 @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
         return ApiResponse.ok("COMMENT_FOUND", commentService.getFromId(boardSlug, postId, commentId, authenticatedUser));
+    }
+
+    @PatchMapping("/{commentId}")
+    public ApiResponse<Void> update(@PathVariable String boardSlug, @PathVariable String postId,
+                                     @PathVariable String commentId,
+                                     @RequestBody @Valid UpdateCommentRequestDto request,
+                                     @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
+        commentService.update(boardSlug, postId, commentId, request, authenticatedUser);
+        return ApiResponse.ok("COMMENT_UPDATED");
     }
 
     @DeleteMapping("/{commentId}")

@@ -29,6 +29,7 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -245,6 +246,66 @@ class CommentIntegrationTests {
         mvc.perform(delete(COMMENT_ENDPOINT, otherPost.getId(), comment.getId()).with(loggedInAs(author.getId())))
                 .andExpect(status().isNotFound());
         assertThat(comment.isDeleted()).isFalse();
+    }
+
+    @Test
+    void onlyTheAuthorOrAnAdminCanUpdateAMemberComment() throws Exception {
+        var comment = saveComment(null);
+        var otherUser = users.save(new User("other-editor", "test-hash"));
+        var admin = new User("comment-editor-admin", "test-hash");
+        admin.setRole(Role.ADMIN);
+        users.save(admin);
+        var content = "{\"content\":\"  수정된 댓글  \"}";
+
+        mvc.perform(patch(COMMENT_ENDPOINT, article.getId(), comment.getId())
+                        .contentType(MediaType.APPLICATION_JSON).content(content))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch(COMMENT_ENDPOINT, article.getId(), comment.getId()).with(loggedInAs(otherUser.getId()))
+                        .contentType(MediaType.APPLICATION_JSON).content(content))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch(COMMENT_ENDPOINT, article.getId(), comment.getId()).with(loggedInAs(author.getId()))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"content\":\"   \"}"))
+                .andExpect(status().isBadRequest());
+        assertThat(comment.getContent()).isEqualTo("기존 댓글");
+
+        mvc.perform(patch(COMMENT_ENDPOINT, article.getId(), comment.getId()).with(loggedInAs(author.getId()))
+                        .contentType(MediaType.APPLICATION_JSON).content(content))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.code").value("COMMENT_UPDATED"));
+        entityManager.flush();
+        entityManager.clear();
+        mvc.perform(get(COMMENT_ENDPOINT, article.getId(), comment.getId()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.comments[0].content").value("수정된 댓글"));
+        mvc.perform(patch(COMMENT_ENDPOINT, article.getId(), comment.getId()).with(loggedInAs(admin.getId()))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"content\":\"관리자 수정\"}"))
+                .andExpect(status().isOk());
+        assertThat(comments.findById(comment.getId()).orElseThrow().getContent()).isEqualTo("관리자 수정");
+    }
+
+    @Test
+    void guestReplyUpdateRequiresItsPasswordAndAMatchingPost() throws Exception {
+        var reply = saveGuestComment(saveComment(null));
+        var otherPost = posts.saveAndFlush(new Post(author, article.getBoard(), "다른 글", "본문"));
+        var validRequest = "{\"content\":\"수정된 답글\",\"password\":\"guest-password\"}";
+
+        mvc.perform(patch(COMMENT_ENDPOINT, otherPost.getId(), reply.getId())
+                        .contentType(MediaType.APPLICATION_JSON).content(validRequest))
+                .andExpect(status().isNotFound());
+        mvc.perform(patch(COMMENT_ENDPOINT, article.getId(), reply.getId())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"content\":\"수정된 답글\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(patch(COMMENT_ENDPOINT, article.getId(), reply.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":\"수정된 답글\",\"password\":\"wrong-password\"}"))
+                .andExpect(status().isForbidden());
+        assertThat(reply.getContent()).isEqualTo("비회원 댓글");
+
+        mvc.perform(patch(COMMENT_ENDPOINT, article.getId(), reply.getId())
+                        .contentType(MediaType.APPLICATION_JSON).content(validRequest))
+                .andExpect(status().isOk());
+        entityManager.flush();
+        entityManager.clear();
+        mvc.perform(get(COMMENT_ENDPOINT, article.getId(), reply.getId()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.comments[0].content").value("수정된 답글"));
     }
 
     private Comment saveComment(Comment parent) {

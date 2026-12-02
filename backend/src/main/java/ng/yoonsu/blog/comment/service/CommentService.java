@@ -10,6 +10,7 @@ import ng.yoonsu.blog.comment.dto.create.CreateCommentRequestDto;
 import ng.yoonsu.blog.comment.dto.create.CreateCommentResponseDto;
 import ng.yoonsu.blog.comment.dto.delete.DeleteCommentRequestDto;
 import ng.yoonsu.blog.comment.dto.get.GetCommentResponseDto;
+import ng.yoonsu.blog.comment.dto.update.UpdateCommentRequestDto;
 import ng.yoonsu.blog.comment.exception.CommentErrorCode;
 import ng.yoonsu.blog.comment.repository.CommentRepository;
 import ng.yoonsu.blog.common.exception.BusinessException;
@@ -90,11 +91,7 @@ public class CommentService {
     @Transactional(readOnly = true)
     public GetCommentResponseDto getFromId(String boardSlug, String rawPostId, String rawCommentId,
                                            AuthenticatedUser authenticatedUser) {
-        var post = findReadablePost(boardSlug, rawPostId, authenticatedUser);
-        var commentId = parseId(rawCommentId, CommentErrorCode.COMMENT_NOT_FOUND);
-        var comment = commentRepository.findByIdAndPostIdAndDeletedAtIsNull(commentId, post.getId())
-                .filter(item -> item.getParent() == null || !item.getParent().isDeleted())
-                .orElseThrow(() -> new BusinessException(CommentErrorCode.COMMENT_NOT_FOUND));
+        var comment = findReadableComment(boardSlug, rawPostId, rawCommentId, authenticatedUser);
         return new GetCommentResponseDto(List.of(toSummary(comment)));
     }
 
@@ -157,31 +154,46 @@ public class CommentService {
     }
 
     @Transactional
+    public void update(String boardSlug, String postId, String commentId,
+                       UpdateCommentRequestDto request, AuthenticatedUser authenticatedUser) {
+        var comment = findReadableComment(boardSlug, postId, commentId, authenticatedUser);
+        requireCommentMutationPermission(comment, request.password(), authenticatedUser);
+        comment.setContent(request.content().strip());
+    }
+
+    @Transactional
     public void delete(String boardSlug, String postId, String commentId,
                        DeleteCommentRequestDto request, AuthenticatedUser authenticatedUser) {
+        var comment = findReadableComment(boardSlug, postId, commentId, authenticatedUser);
+        requireCommentMutationPermission(comment, request == null ? null : request.password(), authenticatedUser);
+        comment.delete();
+    }
+
+    private Comment findReadableComment(String boardSlug, String postId, String commentId,
+                                        AuthenticatedUser authenticatedUser) {
         var post = findReadablePost(boardSlug, postId, authenticatedUser);
         var id = parseId(commentId, CommentErrorCode.COMMENT_NOT_FOUND);
-        var comment = commentRepository.findByIdAndPostIdAndDeletedAtIsNull(id, post.getId())
+        return commentRepository.findByIdAndPostIdAndDeletedAtIsNull(id, post.getId())
                 .filter(item -> item.getParent() == null || !item.getParent().isDeleted())
                 .orElseThrow(() -> new BusinessException(CommentErrorCode.COMMENT_NOT_FOUND));
+    }
 
+    private void requireCommentMutationPermission(Comment comment, String password, AuthenticatedUser authenticatedUser) {
         User user = authenticatedUser == null ? null
                 : userRepository.findByIdAndDeletedAtIsNull(authenticatedUser.userId())
                         .orElseThrow(() -> new BusinessException(UserErrorCode.INVALID_USER));
-        if (user == null || user.getRole() != Role.ADMIN) {
-            if (comment.isGuest()) {
-                if (request == null || request.password() == null || request.password().isBlank()) {
-                    throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
-                }
-                if (!passwordEncoder.matches(request.password(), comment.getPassword())) {
-                    throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
-                }
-            } else if (user == null || comment.getAuthor() == null
-                    || !user.getId().equals(comment.getAuthor().getId())) {
+        if (user != null && user.getRole() == Role.ADMIN) return;
+
+        if (comment.isGuest()) {
+            if (password == null || password.isBlank()) {
+                throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+            }
+            if (!passwordEncoder.matches(password, comment.getPassword())) {
                 throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
             }
+        } else if (user == null || comment.getAuthor() == null
+                || !user.getId().equals(comment.getAuthor().getId())) {
+            throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
         }
-
-        comment.delete();
     }
 }
