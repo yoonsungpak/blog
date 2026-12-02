@@ -104,6 +104,12 @@ sqlite3 database.db "UPDATE users SET role = 'ADMIN' WHERE username = 'your_user
 (cd frontend && npm run lint && npm run build)
 ```
 
+## 릴리스 패키지
+
+GitHub Release에는 공통 백엔드 JAR와 Windows, macOS, Linux용 프런트엔드 아카이브가 첨부됩니다. 파일 이름의 OS와 CPU 아키텍처가 실행 환경과 일치하는 아카이브를 풀고, Node.js 22에서 `node --env-file-if-exists=.env server.js`를 실행합니다. 패키지의 `.env`에서는 `PORT`로 실행 포트를, `SQLITE_DB_PATH`와 `REDIS_URL`로 운영 데이터 연결을 설정할 수 있습니다.
+
+프런트엔드 CAPTCHA 공개 키는 빌드에 포함됩니다. 릴리스 빌드에 적용할 키는 GitHub Actions 저장소 변수 `NEXT_PUBLIC_HCAPTCHA_SITE_KEY`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`에 지정합니다.
+
 ## 라이선스
 
 [GNU Affero General Public License v3.0](LICENSE)
