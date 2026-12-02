@@ -23,3 +23,6 @@ build
 __pycache__/
 /.venv/
 /.local-backups/
+
+logs/*
+!logs/.gitkeep
