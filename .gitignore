@@ -18,3 +18,8 @@ database.db
 dump.rdb
 /uploads/
 /backend/uploads/
+
+build
+__pycache__/
+/.venv/
+/.local-backups/

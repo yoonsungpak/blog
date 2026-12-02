@@ -12,7 +12,22 @@ Spring Boot와 Next.js로 구성한 개인 블로그입니다. Spring Data JPA�
 
 ## 로컬 실행
 
-JDK 17, Node.js 22 이상, npm, Redis가 필요합니다. 아래 명령은 각각 저장소 루트에서 시작하는 별도 터미널에서 실행합니다.
+JDK 17, Node.js 22 이상, npm, Redis, Python 3.10 이상이 필요합니다. 아래 명령은 각각 저장소 루트에서 시작하는 별도 터미널에서 실행합니다.
+
+**DB 마이그레이션**
+
+처음 실행하거나 새 리비전을 배포할 때 서버를 시작하기 전에 저장소 루트에서 실행합니다.
+기존 DB를 갱신할 때는 먼저 SQLite 백업을 만듭니다. Alembic은 기본적으로 저장소 루트의 `database.db`를 사용합니다.
+
+```sh
+python -m pip install -r requirements.txt
+python -m alembic upgrade head
+python -m alembic check
+```
+
+다른 DB 파일은 `BLOG_MIGRATION_DATABASE_URL`에 `sqlite:///...` URL로 지정합니다. 백엔드의 JDBC URL과 프런트엔드의 `SQLITE_DB_PATH`도 같은 파일을 가리켜야 합니다.
+초기 리비전은 빈 DB에 테이블을 만듭니다. 이미 테이블이나 이전 리비전 이력이 있는 DB에는 초기 리비전을 바로 적용할 수 없으므로, 기존 데이터 이관 절차를 먼저 정해야 합니다.
+스키마 변경 시 `alembic/models/`와 JPA 매핑을 함께 갱신하고, 이전 리비전까지 적용된 테스트 DB에서 `python -m alembic revision --autogenerate -m "변경 내용"`으로 후보 리비전을 생성합니다. 생성된 리비전의 제약과 데이터 변환을 검토한 뒤 적용합니다.
 
 **Redis**
 
@@ -24,7 +39,7 @@ redis-server --bind 127.0.0.1 --port 6379
 
 **백엔드**
 
-`dev` 프로필은 개발 DB의 테이블을 갱신합니다. 아래 JDBC URL을 사용하면 `backend`에서 실행해도 저장소 루트의 `database.db`를 사용합니다.
+백엔드는 시작할 때 Hibernate로 스키마를 검증합니다. 아래 JDBC URL을 사용하면 `backend`에서 실행해도 저장소 루트의 `database.db`를 사용합니다.
 
 ```sh
 cd backend
@@ -53,6 +68,8 @@ npm run dev
 프런트엔드 포트를 바꾸려면 저장소 루트의 `.env` 또는 `frontend/.env`에 `FRONTEND_PORT=3100`처럼 지정하세요. `npm run dev`와 `npm run start`에 모두 적용됩니다. 우선순위는 명령줄의 `--port`, 실행 환경의 `FRONTEND_PORT`와 `PORT`, `frontend/.env`, 루트 `.env`, 기본값 `3000` 순입니다.
 
 프런트의 기본 SQLite 경로는 `frontend` 기준 `../database.db`입니다. 다른 파일을 쓰려면 프런트에 `SQLITE_DB_PATH`를 지정하고 백엔드의 JDBC URL도 같은 파일로 맞춥니다. 프런트의 기본 Redis 주소는 `redis://127.0.0.1:6379`이며 `REDIS_URL`로 변경할 수 있습니다. 두 서버는 같은 Redis와 세션 네임스페이스 `blog:session`을 사용해야 합니다.
+
+운영에서는 브라우저가 접속하는 프런트엔드 주소에 HTTPS를 사용합니다. 세션 쿠키 `sid`에는 `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`가 적용됩니다. 로컬 HTTP 개발용 `dev` 프로필에서는 `Secure`를 해제합니다.
 
 ## 자동화 방지 확인
 
