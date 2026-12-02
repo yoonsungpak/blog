@@ -72,39 +72,53 @@ function CommentMessage({ comment, now }: { comment: CommentMessageData; now: nu
     );
 }
 
-function DeleteCommentButton({ endpoint, requiresPassword, hasReplies, onDeleted }: {
+type CommentAction = "edit" | "delete";
+
+function CommentActions({ endpoint, content, requiresPassword, hasReplies, onChanged }: {
     endpoint: string;
+    content: string;
     requiresPassword: boolean;
     hasReplies: boolean;
-    onDeleted: () => void;
+    onChanged: (action: CommentAction) => void;
 }) {
-    const passwordId = useId();
-    const [open, setOpen] = useState(false);
+    const fieldId = useId();
+    const [action, setAction] = useState<CommentAction | null>(null);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState("");
+    const editing = action === "edit";
+    const actionLabel = editing ? "수정" : "삭제";
 
     async function submit(event: SubmitEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (pending) return;
-        const password = new FormData(event.currentTarget).get("password");
+        if (!action || pending) return;
+        const fields = new FormData(event.currentTarget);
+        const editedContent = String(fields.get("content") ?? "").trim();
+        if (editing && !editedContent) {
+            setError("댓글 내용을 입력해 주세요.");
+            return;
+        }
+        const password = fields.get("password");
         setPending(true);
         setError("");
         try {
             const response = await fetch(endpoint, {
-                method: "DELETE",
+                method: editing ? "PATCH" : "DELETE",
                 redirect: "error",
-                ...(requiresPassword && {
+                ...((editing || requiresPassword) && {
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ password }),
+                    body: JSON.stringify({
+                        ...(editing && { content: editedContent }),
+                        ...(requiresPassword && { password }),
+                    }),
                 }),
             });
             if (!response.ok) {
                 const body = await response.json().catch(() => null);
-                setError(typeof body?.message === "string" ? body.message : "댓글을 삭제하지 못했습니다.");
+                setError(typeof body?.message === "string" ? body.message : `댓글을 ${actionLabel}하지 못했습니다.`);
                 return;
             }
-            setOpen(false);
-            onDeleted();
+            setAction(null);
+            onChanged(action);
         } catch {
             setError("서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.");
         } finally {
@@ -112,27 +126,41 @@ function DeleteCommentButton({ endpoint, requiresPassword, hasReplies, onDeleted
         }
     }
 
-    if (!open) {
-        return <button className="btn btn-sm btn-outline-danger mt-2" type="button"
-            onClick={() => setOpen(true)}>삭제</button>;
+    if (!action) {
+        return (
+            <>
+                <button className="btn btn-sm btn-outline-secondary mt-2 me-2" type="button"
+                    onClick={() => setAction("edit")}>수정</button>
+                <button className="btn btn-sm btn-outline-danger mt-2" type="button"
+                    onClick={() => setAction("delete")}>삭제</button>
+            </>
+        );
     }
 
     return (
         <form className="d-grid gap-2 mt-2" method="post" onSubmit={submit}>
-            <p className="small mb-0">{hasReplies ? "댓글을 삭제하면 답글도 숨겨집니다." : "이 댓글을 삭제할까요?"}</p>
+            {editing ? (
+                <div>
+                    <label className="form-label small" htmlFor={`${fieldId}-content`}>수정할 댓글 내용</label>
+                    <textarea id={`${fieldId}-content`} className="form-control" name="content" rows={3}
+                        defaultValue={content} required maxLength={255} disabled={pending} />
+                </div>
+            ) : (
+                <p className="small mb-0">{hasReplies ? "댓글을 삭제하면 답글도 숨겨집니다." : "이 댓글을 삭제할까요?"}</p>
+            )}
             {requiresPassword && (
                 <div>
-                    <label className="form-label small" htmlFor={passwordId}>댓글 비밀번호</label>
-                    <input id={passwordId} className="form-control form-control-sm" name="password" type="password"
+                    <label className="form-label small" htmlFor={`${fieldId}-password`}>댓글 비밀번호</label>
+                    <input id={`${fieldId}-password`} className="form-control form-control-sm" name="password" type="password"
                         required maxLength={255} autoComplete="off" disabled={pending} />
                 </div>
             )}
             {error && <p className="small text-danger mb-0" role="alert">{error}</p>}
             <div className="d-flex gap-2">
                 <button className="btn btn-sm btn-outline-secondary" type="button" disabled={pending}
-                    onClick={() => { setOpen(false); setError(""); }}>취소</button>
-                <button className="btn btn-sm btn-danger" type="submit" disabled={pending}>
-                    {pending ? "삭제 중…" : "삭제 확인"}
+                    onClick={() => { setAction(null); setError(""); }}>취소</button>
+                <button className={`btn btn-sm ${editing ? "btn-dark" : "btn-danger"}`} type="submit" disabled={pending}>
+                    {pending ? `${actionLabel} 중…` : editing ? "수정 저장" : "삭제 확인"}
                 </button>
             </div>
         </form>
@@ -265,12 +293,14 @@ export default function PostComments({ boardSlug, postId, viewerId, isAdmin }: {
         setRevision((current) => current + 1);
     }
 
-    function deleteButton(comment: CommentMessageData, hasReplies = false) {
+    function commentActions(comment: CommentMessageData, hasReplies = false) {
         if (!isAdmin && !comment.isGuest && (!viewerId || viewerId !== comment.authorId)) return null;
-        return <DeleteCommentButton endpoint={`${endpoint}/${comment.id}`}
+        return <CommentActions endpoint={`${endpoint}/${comment.id}`} content={comment.content}
             requiresPassword={comment.isGuest && !isAdmin} hasReplies={hasReplies}
-            onDeleted={() => {
-                setReplyTo((current) => current === comment.id ? null : current);
+            onChanged={(action) => {
+                if (action === "delete") {
+                    setReplyTo((current) => current === comment.id ? null : current);
+                }
                 reload();
             }} />;
     }
@@ -293,13 +323,13 @@ export default function PostComments({ boardSlug, postId, viewerId, isAdmin }: {
                             <button className="btn btn-sm btn-outline-secondary mt-2 me-2" type="button"
                                 aria-expanded={replyTo === comment.id}
                                 onClick={() => setReplyTo(replyTo === comment.id ? null : comment.id)}>답글</button>
-                            {deleteButton(comment, comment.replies.length > 0)}
+                            {commentActions(comment, comment.replies.length > 0)}
                             {comment.replies.length > 0 && (
                                 <ol className={`list-unstyled ${styles.replies}`} aria-label="대댓글">
                                     {comment.replies.map((reply) => (
                                         <li key={reply.id} className="mb-3">
                                             <CommentMessage comment={reply} now={loaded.now} />
-                                            {deleteButton(reply)}
+                                            {commentActions(reply)}
                                         </li>
                                     ))}
                                 </ol>
