@@ -58,7 +58,7 @@ async function PostContent({ params }: Pick<PageProps<"/[board]/[post]">, "param
                     <h1>{post.title}</h1>
                     <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
                         <div className={`${styles.metadata} d-flex flex-wrap align-items-center gap-2`}>
-                            <span>작성자 <strong>{post.authorName ?? "탈퇴한 유저"}</strong></span>
+                            <span>작성자 <strong>{post.author ? post.author.nickname?.trim() || "닉네임 미설정" : "탈퇴한 유저"}</strong></span>
                             {post.createdAt && <PostTime date={post.createdAt} />}
                         </div>
                         <div className="d-flex flex-wrap gap-2">

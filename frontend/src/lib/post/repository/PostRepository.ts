@@ -101,7 +101,7 @@ export const findVisiblePost = cache(async (boardUrl: string, slug: string) => {
     if (!Number.isSafeInteger(id)) return undefined;
 
     const includePrivate = await canViewPrivateBoards();
-    return getDb().select({ ...fields, authorName: users.username }).from(posts)
+    return getDb().select({ ...fields, author: { id: users.id, nickname: users.nickname } }).from(posts)
         .innerJoin(boards, eq(posts.boardId, boards.id))
         .leftJoin(users, and(eq(posts.authorId, users.id), isNull(users.deletedAt)))
         .where(and(
