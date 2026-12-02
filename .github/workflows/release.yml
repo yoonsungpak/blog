@@ -1,0 +1,161 @@
+name: Build and publish release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: Windows
+            # The node-gyp bundled with Node 22 can find Visual Studio 2022.
+            hosted_runner: windows-2022
+            runner_variable: RELEASE_WINDOWS_RUNNER
+          - os: macOS
+            hosted_runner: macos-latest
+            runner_variable: RELEASE_MACOS_RUNNER
+          - os: Linux
+            hosted_runner: ubuntu-latest
+            runner_variable: RELEASE_LINUX_RUNNER
+    runs-on: ${{ vars[matrix.runner_variable] || matrix.hosted_runner }}
+    services:
+      redis:
+        image: ${{ matrix.os == 'Linux' && 'redis:7.4-alpine' || '' }}
+        ports:
+          - 6379/tcp
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Build backend on Windows
+        if: runner.os == 'Windows'
+        working-directory: backend
+        run: .\gradlew.bat bootJar
+
+      - name: Build backend on macOS or Linux
+        if: runner.os != 'Windows'
+        working-directory: backend
+        run: bash gradlew bootJar
+
+      - name: Test backend with Redis
+        if: matrix.os == 'Linux'
+        working-directory: backend
+        env:
+          SPRING_DATA_REDIS_PORT: ${{ job.services.redis.ports['6379'] }}
+        run: bash gradlew test
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Lint frontend
+        working-directory: frontend
+        run: npm run lint
+
+      - name: Build frontend
+        working-directory: frontend
+        env:
+          BUILD_RELEASE: 'true'
+          NEXT_PUBLIC_HCAPTCHA_SITE_KEY: ${{ vars.NEXT_PUBLIC_HCAPTCHA_SITE_KEY }}
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
+        run: npm run build
+
+      - name: Package frontend
+        id: package-frontend
+        working-directory: frontend
+        shell: bash
+        run: |
+          node -e 'const { cpSync } = require("node:fs"); cpSync("public", ".next/standalone/public", { recursive: true }); cpSync(".next/static", ".next/standalone/.next/static", { recursive: true });'
+          platform=$(node -p 'process.platform + "-" + process.arch')
+          archive="frontend-$platform.tar.gz"
+          tar -chzf "$archive" -C .next/standalone server.js package.json node_modules .next public
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+
+      - name: Save frontend package
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-${{ matrix.os }}
+          path: frontend/${{ steps.package-frontend.outputs.archive }}
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+          retention-days: 1
+
+      - name: Save executable JAR
+        if: matrix.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-jar
+          path: |
+            backend/build/libs/*.jar
+            !backend/build/libs/*-plain.jar
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: backend-jar
+          path: dist
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frontend-*
+          path: dist
+          merge-multiple: true
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          shopt -s nullglob
+          frontend_packages=(dist/frontend-*.tar.gz)
+          if [[ ${#frontend_packages[@]} -ne 3 ]]; then
+            echo "Expected three frontend packages" >&2
+            exit 1
+          fi
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${frontend_packages[@]}" --clobber
+            exit 0
+          fi
+          release_flags=(--verify-tag --generate-notes)
+          version=${GITHUB_REF_NAME%%+*}
+          if [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z.-]+$ ]]; then
+            release_flags+=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" dist/*.jar "${frontend_packages[@]}" "${release_flags[@]}"
