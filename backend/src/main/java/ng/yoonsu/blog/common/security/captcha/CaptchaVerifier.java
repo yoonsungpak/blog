@@ -1,7 +1,12 @@
 package ng.yoonsu.blog.common.security.captcha;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Duration;
+import java.util.List;
+import java.util.Set;
 import ng.yoonsu.blog.common.exception.BusinessException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
@@ -10,12 +15,18 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 
 @Component
 public class CaptchaVerifier {
+    private static final Logger log = LoggerFactory.getLogger(CaptchaVerifier.class);
     public static final String TOKEN_HEADER = "X-Captcha-Token";
     private static final String HCAPTCHA_TEST_SECRET = "0x0000000000000000000000000000000000000000";
     private static final String TURNSTILE_TEST_SECRET = "1x0000000000000000000000000000000AA";
+    private static final Set<String> KNOWN_ERROR_CODES = Set.of(
+            "missing-input-secret", "invalid-input-secret", "missing-input-response", "invalid-input-response",
+            "bad-request", "timeout-or-duplicate", "internal-error", "invalid-or-already-seen-response",
+            "sitekey-secret-mismatch", "not-using-dummy-passcode");
 
     private final String hcaptchaSecret;
     private final String hcaptchaSiteKey;
@@ -56,15 +67,25 @@ public class CaptchaVerifier {
     }
 
     private void verify(String url, String secret, String token, int maxTokenLength, String action, String siteKey) {
+        var operation = action == null ? "registration" : action;
         boolean turnstileTest = TURNSTILE_TEST_SECRET.equals(secret);
         if (required && (turnstileTest || HCAPTCHA_TEST_SECRET.equals(secret))) {
+            log.warn("CAPTCHA verification failed: operation={}, reason=test_secret_in_required_mode", operation);
             throw new BusinessException(CaptchaErrorCode.UNAVAILABLE);
         }
         if (secret.isBlank()) {
-            if (required) throw new BusinessException(CaptchaErrorCode.UNAVAILABLE);
+            if (required) {
+                log.warn("CAPTCHA verification failed: operation={}, reason=missing_secret", operation);
+                throw new BusinessException(CaptchaErrorCode.UNAVAILABLE);
+            }
             return;
         }
-        if (token == null || token.isBlank() || token.length() > maxTokenLength) {
+        if (token == null || token.isBlank()) {
+            log.warn("CAPTCHA verification failed: operation={}, reason=missing_token", operation);
+            throw new BusinessException(CaptchaErrorCode.INVALID);
+        }
+        if (token.length() > maxTokenLength) {
+            log.warn("CAPTCHA verification failed: operation={}, reason=token_too_long", operation);
             throw new BusinessException(CaptchaErrorCode.INVALID);
         }
 
@@ -78,15 +99,33 @@ public class CaptchaVerifier {
             result = client.post().uri(url)
                     .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                     .body(fields).retrieve().body(Verification.class);
+        } catch (RestClientResponseException e) {
+            log.warn("CAPTCHA verification failed: operation={}, reason=provider_http_error, status={}",
+                    operation, e.getStatusCode().value());
+            throw new BusinessException(CaptchaErrorCode.UNAVAILABLE);
         } catch (RestClientException e) {
+            log.warn("CAPTCHA verification failed: operation={}, reason=provider_request_failed, error={}",
+                    operation, e.getClass().getSimpleName());
             throw new BusinessException(CaptchaErrorCode.UNAVAILABLE);
         }
-        boolean actionMatches = result != null && (action == null || action.equals(result.action())
-                || (turnstileTest && result.action() == null && "example.com".equals(result.hostname())));
-        if (result == null || !result.success() || !actionMatches) {
+        if (result == null) {
+            log.warn("CAPTCHA verification failed: operation={}, reason=empty_provider_response", operation);
+            throw new BusinessException(CaptchaErrorCode.INVALID);
+        }
+        if (!result.success()) {
+            var codes = result.errorCodes() == null ? List.of() : result.errorCodes().stream()
+                    .filter(code -> code != null && KNOWN_ERROR_CODES.contains(code)).distinct().toList();
+            log.warn("CAPTCHA verification failed: operation={}, reason=provider_rejected, codes={}", operation, codes);
+            throw new BusinessException(CaptchaErrorCode.INVALID);
+        }
+        boolean actionMatches = action == null || action.equals(result.action())
+                || (turnstileTest && result.action() == null && "example.com".equals(result.hostname()));
+        if (!actionMatches) {
+            log.warn("CAPTCHA verification failed: operation={}, reason=action_mismatch", operation);
             throw new BusinessException(CaptchaErrorCode.INVALID);
         }
     }
 
-    private record Verification(boolean success, String action, String hostname) {}
+    private record Verification(boolean success, String action, String hostname,
+                                @JsonProperty("error-codes") List<String> errorCodes) {}
 }
