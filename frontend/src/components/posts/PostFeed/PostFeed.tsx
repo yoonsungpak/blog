@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { connection } from "next/server";
 import Profile from "@/components/profile/Profile";
 import type { Board } from "@/lib/board/domain/Boards";
 import BoardRepository from "@/lib/board/repository/BoardRepository";
@@ -12,6 +13,7 @@ import InfinitePostList from "./InfinitePostList";
 import styles from "./PostFeed.module.css";
 
 export default async function PostFeed({ board, page = 1 }: { board?: Board; page?: number }) {
+    await connection();
     const repository = new BoardRepository();
     const [boards, boardPage, homePage, editorUser] = await Promise.all([
         repository.findVisible(),
