@@ -14,8 +14,8 @@ public record RegisterRequestDto(
 
         @NotBlank(message = "비밀번호를 입력해 주세요.")
         @Pattern(
-                regexp = "^[a-zA-Z0-9_]{10,50}$",
-                message = "비밀번호는 영문, 숫자, 언더바(_)로 구성된 10~50자리여야 합니다."
+                regexp = "^[ -~]{10,50}$",
+                message = "비밀번호는 10~50자로 입력해 주세요. 영문 대소문자, 숫자, 특수문자(!, @, # 등), 공백을 사용할 수 있습니다."
         )
         String password,
 
