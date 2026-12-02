@@ -9,6 +9,7 @@ from models.BaseModel import BaseModel
 class User(BaseModel):
     __tablename__ = "users"
     __table_args__ = (
+        UniqueConstraint("username", name="uk_user_username"),
         UniqueConstraint("nickname", name="uk_user_nickname"),
         CheckConstraint("role IN ('VISITOR', 'WRITER', 'ADMIN')", name="ck_users_role"),
     )

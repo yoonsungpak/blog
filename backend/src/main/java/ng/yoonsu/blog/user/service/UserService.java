@@ -29,7 +29,6 @@ public class UserService {
         this.userSessionService = userSessionService;
     }
 
-    @Transactional
     public RegisterResponseDto register(RegisterRequestDto request) {
         String username = request.username();
         String password = request.password();
@@ -54,6 +53,7 @@ public class UserService {
         var hashed = passwordEncoder.encode(password);
         var user = new User(username, hashed);
         user.setNickname(nickname);
+        // Open the write transaction after the duplicate checks to avoid upgrading a SQLite read lock.
         userRepository.save(user);
 
         return new RegisterResponseDto(user.getUsername());

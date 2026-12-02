@@ -1,8 +1,8 @@
 """initial schema
 
-Revision ID: 582e054468f7
+Revision ID: 1c6e0527bfb7
 Revises: 
-Create Date: 2026-12-02 15:53:29.601812
+Create Date: 2026-12-02 16:40:07.906891
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision: str = '582e054468f7'
+revision: str = '1c6e0527bfb7'
 down_revision: Union[str, Sequence[str], None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -49,7 +49,8 @@ def upgrade() -> None:
     sa.Column('deleted_at', sa.TIMESTAMP(timezone=True), nullable=True),
     sa.CheckConstraint("role IN ('VISITOR', 'WRITER', 'ADMIN')", name='ck_users_role'),
     sa.PrimaryKeyConstraint('id'),
-    sa.UniqueConstraint('nickname', name='uk_user_nickname')
+    sa.UniqueConstraint('nickname', name='uk_user_nickname'),
+    sa.UniqueConstraint('username', name='uk_user_username')
     )
     op.create_table('boards',
     sa.Column('id', sa.BigInteger().with_variant(sa.Integer(), 'sqlite'), nullable=False),

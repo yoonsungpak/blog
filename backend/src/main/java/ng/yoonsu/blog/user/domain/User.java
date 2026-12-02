@@ -9,6 +9,7 @@ import java.time.Instant;
 @Table(
         name = "users",
         uniqueConstraints = {
+                @UniqueConstraint(name = "uk_user_username", columnNames = { "username" }),
                 @UniqueConstraint(
                         name = "uk_user_nickname",
                         columnNames = { "nickname" }
