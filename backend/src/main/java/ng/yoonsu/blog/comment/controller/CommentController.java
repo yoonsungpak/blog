@@ -5,6 +5,7 @@ import jakarta.validation.Valid;
 import ng.yoonsu.blog.auth.security.AuthenticatedUser;
 import ng.yoonsu.blog.comment.dto.create.CreateCommentRequestDto;
 import ng.yoonsu.blog.comment.dto.create.CreateCommentResponseDto;
+import ng.yoonsu.blog.comment.dto.delete.DeleteCommentRequestDto;
 import ng.yoonsu.blog.comment.dto.get.GetCommentResponseDto;
 import ng.yoonsu.blog.comment.service.CommentService;
 import ng.yoonsu.blog.common.response.ApiResponse;
@@ -59,5 +60,27 @@ public class CommentController {
                                                 @PathVariable String commentId,
                                                 @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
         return ApiResponse.ok("COMMENT_FOUND", commentService.getFromId(boardSlug, postId, commentId, authenticatedUser));
+    }
+
+    @DeleteMapping("/{commentId}")
+    public ApiResponse<Void> delete(
+            @PathVariable
+            String boardSlug,
+
+            @PathVariable
+            String postId,
+
+            @PathVariable
+            String commentId,
+
+            @RequestBody(required = false)
+            @Valid
+            DeleteCommentRequestDto request,
+
+            @AuthenticationPrincipal
+            AuthenticatedUser authenticatedUser
+    ) {
+        commentService.delete(boardSlug, postId, commentId, request, authenticatedUser);
+        return ApiResponse.ok("COMMENT_DELETED");
     }
 }

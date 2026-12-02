@@ -7,6 +7,7 @@ import ng.yoonsu.blog.comment.domain.Comment;
 import ng.yoonsu.blog.comment.repository.CommentRepository;
 import ng.yoonsu.blog.post.domain.Post;
 import ng.yoonsu.blog.post.repository.PostRepository;
+import ng.yoonsu.blog.user.domain.Role;
 import ng.yoonsu.blog.user.domain.User;
 import ng.yoonsu.blog.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,6 +17,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -40,6 +43,7 @@ class CommentIntegrationTests {
     private static final String ROUTE = "/api/boards/{boardSlug}/posts/{postId}/comments";
     private static final String BOARD_SLUG = "comment-board";
     private static final String ENDPOINT = ROUTE.replace("{boardSlug}", BOARD_SLUG);
+    private static final String COMMENT_ENDPOINT = ENDPOINT + "/{commentId}";
 
     @Autowired private WebApplicationContext context;
     @Autowired private UserRepository users;
@@ -47,6 +51,7 @@ class CommentIntegrationTests {
     @Autowired private PostRepository posts;
     @Autowired private CommentRepository comments;
     @Autowired private EntityManager entityManager;
+    @Autowired private PasswordEncoder passwordEncoder;
 
     private MockMvc mvc;
     private User author;
@@ -168,7 +173,86 @@ class CommentIntegrationTests {
         assertThat(comments.count()).isEqualTo(2);
     }
 
+    @Test
+    void onlyTheAuthorOrAnAdminCanDeleteAMemberComment() throws Exception {
+        var comment = saveComment(null);
+        var otherUser = users.save(new User("other-commenter", "test-hash"));
+
+        mvc.perform(delete(COMMENT_ENDPOINT, article.getId(), comment.getId()))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete(COMMENT_ENDPOINT, article.getId(), comment.getId()).with(loggedInAs(otherUser.getId())))
+                .andExpect(status().isForbidden());
+        assertThat(comment.isDeleted()).isFalse();
+
+        mvc.perform(delete(COMMENT_ENDPOINT, article.getId(), comment.getId()).with(loggedInAs(author.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("COMMENT_DELETED"));
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(comments.findById(comment.getId()).orElseThrow().isDeleted()).isTrue();
+        mvc.perform(get(COMMENT_ENDPOINT, article.getId(), comment.getId())).andExpect(status().isNotFound());
+        mvc.perform(delete(COMMENT_ENDPOINT, article.getId(), comment.getId()).with(loggedInAs(author.getId())))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void guestReplyRequiresItsPasswordAndCanBeDeletedWithoutSigningIn() throws Exception {
+        var root = saveComment(null);
+        var reply = saveGuestComment(root);
+
+        mvc.perform(delete(COMMENT_ENDPOINT, article.getId(), reply.getId()))
+                .andExpect(status().isBadRequest());
+        mvc.perform(delete(COMMENT_ENDPOINT, article.getId(), reply.getId()).with(loggedInAs(author.getId()))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"wrong-password\"}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete(COMMENT_ENDPOINT, article.getId(), reply.getId())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"guest-password\"}"))
+                .andExpect(status().isOk());
+        entityManager.flush();
+        entityManager.clear();
+
+        mvc.perform(get(COMMENT_ENDPOINT, article.getId(), root.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.comments[0].replies.length()").value(0));
+    }
+
+    @Test
+    void adminCanDeleteCommentsWithoutPasswordsAndDeletingARootHidesReplies() throws Exception {
+        var admin = new User("comment-admin", "test-hash");
+        admin.setRole(Role.ADMIN);
+        users.save(admin);
+        var root = saveGuestComment(null);
+        var reply = saveComment(root);
+        var memberComment = saveComment(null);
+
+        mvc.perform(delete(COMMENT_ENDPOINT, article.getId(), root.getId()).with(loggedInAs(admin.getId())))
+                .andExpect(status().isOk());
+        mvc.perform(delete(COMMENT_ENDPOINT, article.getId(), memberComment.getId()).with(loggedInAs(admin.getId())))
+                .andExpect(status().isOk());
+        entityManager.flush();
+        entityManager.clear();
+
+        mvc.perform(get(ENDPOINT, article.getId()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.comments.length()").value(0));
+        mvc.perform(get(COMMENT_ENDPOINT, article.getId(), reply.getId())).andExpect(status().isNotFound());
+        assertThat(comments.findById(reply.getId())).isPresent();
+    }
+
+    @Test
+    void cannotDeleteACommentThroughADifferentPost() throws Exception {
+        var comment = saveComment(null);
+        var otherPost = posts.saveAndFlush(new Post(author, article.getBoard(), "다른 글", "본문"));
+        mvc.perform(delete(COMMENT_ENDPOINT, otherPost.getId(), comment.getId()).with(loggedInAs(author.getId())))
+                .andExpect(status().isNotFound());
+        assertThat(comment.isDeleted()).isFalse();
+    }
+
     private Comment saveComment(Comment parent) {
         return comments.saveAndFlush(new Comment(parent, author, article, "기존 댓글", null, null, null, true));
+    }
+
+    private Comment saveGuestComment(Comment parent) {
+        return comments.saveAndFlush(new Comment(parent, null, article, "비회원 댓글", "방문자", "203.0",
+                passwordEncoder.encode("guest-password"), false));
     }
 }

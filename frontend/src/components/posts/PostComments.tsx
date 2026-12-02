@@ -9,6 +9,7 @@ type CommentMessageData = {
     id: number;
     nickname: string;
     content: string;
+    authorId?: string | null;
     isGuest: boolean;
     isPostAuthor: boolean;
     ipPrefix?: string;
@@ -26,6 +27,7 @@ function isCommentMessage(value: unknown): value is CommentMessageData {
     return Number.isSafeInteger(comment.id)
         && typeof comment.nickname === "string"
         && typeof comment.content === "string"
+        && (comment.authorId == null || typeof comment.authorId === "string")
         && typeof comment.isGuest === "boolean"
         && typeof comment.isPostAuthor === "boolean"
         && typeof comment.createdAt === "string"
@@ -67,6 +69,73 @@ function CommentMessage({ comment, now }: { comment: CommentMessageData; now: nu
             </div>
             <p className={styles.message}>{comment.content}</p>
         </>
+    );
+}
+
+function DeleteCommentButton({ endpoint, requiresPassword, hasReplies, onDeleted }: {
+    endpoint: string;
+    requiresPassword: boolean;
+    hasReplies: boolean;
+    onDeleted: () => void;
+}) {
+    const passwordId = useId();
+    const [open, setOpen] = useState(false);
+    const [pending, setPending] = useState(false);
+    const [error, setError] = useState("");
+
+    async function submit(event: SubmitEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (pending) return;
+        const password = new FormData(event.currentTarget).get("password");
+        setPending(true);
+        setError("");
+        try {
+            const response = await fetch(endpoint, {
+                method: "DELETE",
+                redirect: "error",
+                ...(requiresPassword && {
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ password }),
+                }),
+            });
+            if (!response.ok) {
+                const body = await response.json().catch(() => null);
+                setError(typeof body?.message === "string" ? body.message : "댓글을 삭제하지 못했습니다.");
+                return;
+            }
+            setOpen(false);
+            onDeleted();
+        } catch {
+            setError("서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+        } finally {
+            setPending(false);
+        }
+    }
+
+    if (!open) {
+        return <button className="btn btn-sm btn-outline-danger mt-2" type="button"
+            onClick={() => setOpen(true)}>삭제</button>;
+    }
+
+    return (
+        <form className="d-grid gap-2 mt-2" method="post" onSubmit={submit}>
+            <p className="small mb-0">{hasReplies ? "댓글을 삭제하면 답글도 숨겨집니다." : "이 댓글을 삭제할까요?"}</p>
+            {requiresPassword && (
+                <div>
+                    <label className="form-label small" htmlFor={passwordId}>댓글 비밀번호</label>
+                    <input id={passwordId} className="form-control form-control-sm" name="password" type="password"
+                        required maxLength={255} autoComplete="off" disabled={pending} />
+                </div>
+            )}
+            {error && <p className="small text-danger mb-0" role="alert">{error}</p>}
+            <div className="d-flex gap-2">
+                <button className="btn btn-sm btn-outline-secondary" type="button" disabled={pending}
+                    onClick={() => { setOpen(false); setError(""); }}>취소</button>
+                <button className="btn btn-sm btn-danger" type="submit" disabled={pending}>
+                    {pending ? "삭제 중…" : "삭제 확인"}
+                </button>
+            </div>
+        </form>
     );
 }
 
@@ -157,11 +226,13 @@ function CommentComposer({ endpoint, signedIn, parentId, onPosted, onCancel }: {
     );
 }
 
-export default function PostComments({ boardSlug, postId, signedIn }: {
+export default function PostComments({ boardSlug, postId, viewerId, isAdmin }: {
     boardSlug: string;
     postId: number;
-    signedIn: boolean;
+    viewerId?: string;
+    isAdmin: boolean;
 }) {
+    const signedIn = viewerId !== undefined;
     const endpoint = `/api/boards/${encodeURIComponent(boardSlug)}/posts/${postId}/comments`;
     const [loaded, setLoaded] = useState<{ comments: RootComment[]; now: number }>();
     const [loadFailed, setLoadFailed] = useState(false);
@@ -194,6 +265,15 @@ export default function PostComments({ boardSlug, postId, signedIn }: {
         setRevision((current) => current + 1);
     }
 
+    function deleteButton(comment: CommentMessageData, hasReplies = false) {
+        if (!isAdmin && !comment.isGuest && (!viewerId || viewerId !== comment.authorId)) return null;
+        return <DeleteCommentButton endpoint={`${endpoint}/${comment.id}`}
+            requiresPassword={comment.isGuest && !isAdmin} hasReplies={hasReplies}
+            onDeleted={() => {
+                setReplyTo((current) => current === comment.id ? null : current);
+                reload();
+            }} />;
+    }
 
     return (
         <section className="mt-5 pt-4 border-top" aria-labelledby="post-comments">
@@ -210,14 +290,16 @@ export default function PostComments({ boardSlug, postId, signedIn }: {
                     {loaded.comments.map((comment) => (
                         <li key={comment.id} className="border-bottom py-3">
                             <CommentMessage comment={comment} now={loaded.now} />
-                            <button className="btn btn-sm btn-outline-secondary mt-2" type="button"
+                            <button className="btn btn-sm btn-outline-secondary mt-2 me-2" type="button"
                                 aria-expanded={replyTo === comment.id}
                                 onClick={() => setReplyTo(replyTo === comment.id ? null : comment.id)}>답글</button>
+                            {deleteButton(comment, comment.replies.length > 0)}
                             {comment.replies.length > 0 && (
                                 <ol className={`list-unstyled ${styles.replies}`} aria-label="대댓글">
                                     {comment.replies.map((reply) => (
                                         <li key={reply.id} className="mb-3">
                                             <CommentMessage comment={reply} now={loaded.now} />
+                                            {deleteButton(reply)}
                                         </li>
                                     ))}
                                 </ol>

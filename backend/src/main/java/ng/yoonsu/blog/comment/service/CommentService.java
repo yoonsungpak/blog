@@ -8,6 +8,7 @@ import ng.yoonsu.blog.comment.domain.Comment;
 import ng.yoonsu.blog.comment.dto.CommentSummery;
 import ng.yoonsu.blog.comment.dto.create.CreateCommentRequestDto;
 import ng.yoonsu.blog.comment.dto.create.CreateCommentResponseDto;
+import ng.yoonsu.blog.comment.dto.delete.DeleteCommentRequestDto;
 import ng.yoonsu.blog.comment.dto.get.GetCommentResponseDto;
 import ng.yoonsu.blog.comment.exception.CommentErrorCode;
 import ng.yoonsu.blog.comment.repository.CommentRepository;
@@ -153,5 +154,34 @@ public class CommentService {
         } catch (UnknownHostException e) {
             throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
         }
+    }
+
+    @Transactional
+    public void delete(String boardSlug, String postId, String commentId,
+                       DeleteCommentRequestDto request, AuthenticatedUser authenticatedUser) {
+        var post = findReadablePost(boardSlug, postId, authenticatedUser);
+        var id = parseId(commentId, CommentErrorCode.COMMENT_NOT_FOUND);
+        var comment = commentRepository.findByIdAndPostIdAndDeletedAtIsNull(id, post.getId())
+                .filter(item -> item.getParent() == null || !item.getParent().isDeleted())
+                .orElseThrow(() -> new BusinessException(CommentErrorCode.COMMENT_NOT_FOUND));
+
+        User user = authenticatedUser == null ? null
+                : userRepository.findByIdAndDeletedAtIsNull(authenticatedUser.userId())
+                        .orElseThrow(() -> new BusinessException(UserErrorCode.INVALID_USER));
+        if (user == null || user.getRole() != Role.ADMIN) {
+            if (comment.isGuest()) {
+                if (request == null || request.password() == null || request.password().isBlank()) {
+                    throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+                }
+                if (!passwordEncoder.matches(request.password(), comment.getPassword())) {
+                    throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
+                }
+            } else if (user == null || comment.getAuthor() == null
+                    || !user.getId().equals(comment.getAuthor().getId())) {
+                throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
+            }
+        }
+
+        comment.delete();
     }
 }
