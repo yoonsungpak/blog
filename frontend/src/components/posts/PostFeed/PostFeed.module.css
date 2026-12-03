@@ -204,11 +204,11 @@
 
     .drawerSidebar {
         position: sticky;
-        top: 1.75rem;
+        top: var(--board-resting-top, 1.75rem);
     }
 
     .drawerSidebar > .boardMenu {
-        max-height: calc(100dvh - 3.5rem);
+        max-height: max(8rem, calc(100dvh - var(--board-resting-top, 1.75rem) - 1.75rem));
         overflow-y: auto;
     }
 

@@ -24,24 +24,33 @@ export default function BoardSidebar({ children, drawer = false }: { children: R
     useEffect(() => {
         const container = sidebar.current;
         const menu = desktopMenu.current;
-        if (!drawer || !container || !menu) return;
+        const layout = container?.parentElement;
+        if (!drawer || !container || !menu || !layout) return;
 
         const motion = window.matchMedia("(min-width: 992px) and (prefers-reduced-motion: no-preference)");
         let previousScroll = window.scrollY;
         let previousTop = container.getBoundingClientRect().top;
         let offset = 0;
         let frame = 0;
+        let lastScrollTime = 0;
 
         const reset = () => {
             window.cancelAnimationFrame(frame);
             frame = 0;
             offset = 0;
+            lastScrollTime = 0;
             previousScroll = window.scrollY;
             previousTop = container.getBoundingClientRect().top;
             menu.style.removeProperty("transform");
         };
 
-        const animate = () => {
+        const updateRestingTop = () => {
+            const initialTop = layout.getBoundingClientRect().top + window.scrollY;
+            container.style.setProperty("--board-resting-top", `${Math.max(0, initialTop)}px`);
+            reset();
+        };
+
+        const animate = (time: number) => {
             frame = 0;
             const scroll = window.scrollY;
             const top = container.getBoundingClientRect().top;
@@ -49,7 +58,9 @@ export default function BoardSidebar({ children, drawer = false }: { children: R
             const stickyMovement = scroll - previousScroll + top - previousTop;
             previousScroll = scroll;
             previousTop = top;
-            offset = Math.max(-24, Math.min(24, offset - stickyMovement)) * .84;
+            const hiddenOffset = -Math.max(0, top + menu.offsetHeight);
+            offset = Math.max(hiddenOffset, Math.min(0, offset - stickyMovement));
+            if (time - lastScrollTime >= 100) offset *= .84;
 
             if (Math.abs(offset) < .25) {
                 offset = 0;
@@ -62,16 +73,20 @@ export default function BoardSidebar({ children, drawer = false }: { children: R
         };
 
         function onScroll() {
-            if (motion.matches && !frame) frame = window.requestAnimationFrame(animate);
+            if (!motion.matches) return;
+            lastScrollTime = performance.now();
+            if (!frame) frame = window.requestAnimationFrame(animate);
         }
 
         window.addEventListener("scroll", onScroll, { passive: true });
-        window.addEventListener("resize", reset);
-        motion.addEventListener("change", reset);
+        window.addEventListener("resize", updateRestingTop);
+        motion.addEventListener("change", updateRestingTop);
+        updateRestingTop();
         return () => {
             window.removeEventListener("scroll", onScroll);
-            window.removeEventListener("resize", reset);
-            motion.removeEventListener("change", reset);
+            window.removeEventListener("resize", updateRestingTop);
+            motion.removeEventListener("change", updateRestingTop);
+            container.style.removeProperty("--board-resting-top");
             reset();
         };
     }, [drawer]);
