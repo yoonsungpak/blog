@@ -33,7 +33,7 @@ export async function findPublicPostBatch(limit: number) {
     return getDb().select(feedFields).from(posts)
         .innerJoin(boards, eq(posts.boardId, boards.id))
         .where(visiblePostFilter(false))
-        .orderBy(posts.id)
+        .orderBy(desc(posts.createdAt), desc(posts.id))
         .limit(limit)
         .all();
 }
