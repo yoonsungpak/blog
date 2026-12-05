@@ -9,7 +9,7 @@ export function sanitizePostContent(content: string, files: { url: string }[] = 
     const html = sanitizeHtml(content, {
         allowedTags: ["p", "br", "h2", "h3", "strong", "em", "b", "i", "ul", "ol", "li",
             "blockquote", "pre", "code", "a", "img", "span"],
-        allowedAttributes: { a: ["href"], img: ["src", "alt"], span: ["style"] },
+        allowedAttributes: { a: ["href"], img: ["src", "alt", "width", "height"], span: ["style"] },
         allowedStyles: { span: Object.fromEntries(Object.entries(postTextStyles).map(([key, pattern]) => [key, [pattern]])) },
         allowedSchemes: ["http", "https"],
         allowedSchemesByTag: { img: ["https"] },
@@ -17,8 +17,11 @@ export function sanitizePostContent(content: string, files: { url: string }[] = 
         transformTags: {
             img: (tagName, attribs) => {
                 const src = attribs.src ?? "";
-                const allowed = isPostImageSource(src);
-                return { tagName, attribs: allowed ? attribs : {} };
+                if (!isPostImageSource(src)) return { tagName, attribs: {} };
+                for (const dimension of ["width", "height"]) {
+                    if (!/^[1-9][0-9]{0,4}$/.test(attribs[dimension] ?? "")) delete attribs[dimension];
+                }
+                return { tagName, attribs };
             },
         },
         exclusiveFilter: ({ tag, attribs }) => tag === "img" && !attribs.src,

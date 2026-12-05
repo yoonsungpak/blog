@@ -93,6 +93,25 @@ class PostIntegrationTests {
         assertThat(updated.getContent()).isEqualTo("<p>수정 본문</p>");
     }
 
+    @Test
+    void postUpdatePreservesResizedImageDimensions() throws Exception {
+        var author = saveUser(Role.WRITER);
+        var post = postRepository.saveAndFlush(new Post(author, board, "이미지 크기", "원래 본문"));
+
+        mvc.perform(patch("/api/posts/{id}", post.getId()).with(loggedInAs(author.getId()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"content":"<img src='https://example.com/image.png' width='320' height='180'><img src='https://example.com/other.png' width='75%' height='-5'>"}
+                                """))
+                .andExpect(status().isOk());
+
+        entityManager.flush();
+        entityManager.clear();
+        var content = postRepository.findById(post.getId()).orElseThrow().getContent();
+        assertThat(content).contains("width=\"320\"", "height=\"180\"")
+                .doesNotContain("75%", "-5");
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void adminCanUpdatePostsRegardlessOfAuthor(boolean hasAuthor) throws Exception {
@@ -390,7 +409,7 @@ class PostIntegrationTests {
 
         entityManager.clear();
         assertThat(postRepository.findAll()).singleElement().satisfies(post ->
-                assertThat(post.getContent()).isEqualTo("<img src=\"%s\" />".formatted(source)));
+                assertThat(post.getContent()).isEqualTo("<img src=\"%s\" width=\"100\" />".formatted(source)));
     }
 
     @ParameterizedTest

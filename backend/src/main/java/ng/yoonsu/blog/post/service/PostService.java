@@ -50,6 +50,7 @@ public class PostService {
             .onElements("span")
             .allowAttributes("src").matching((element, attribute, value) -> sanitizeImageSource(value))
             .onElements("img")
+            .allowAttributes("width", "height").matching(Pattern.compile("[1-9][0-9]{0,4}")).onElements("img")
             .allowUrlProtocols("http", "https")
             .toFactory();
 
