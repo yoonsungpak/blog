@@ -1,6 +1,8 @@
 package ng.yoonsu.blog;
 
 import com.jayway.jsonpath.JsonPath;
+import java.awt.Color;
+import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
@@ -13,6 +15,7 @@ import java.text.Normalizer;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
+import java.util.HexFormat;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.UUID;
@@ -251,6 +254,47 @@ class AttachmentIntegrationTests {
                 .andExpect(header().string("Content-Disposition", containsString(
                         "filename*=UTF-8''%ED%95%9C%EA%B8%80%20%EC%B2%A8%EB%B6%80.txt")))
                 .andExpect(content().bytes(bytes));
+    }
+
+    @Test
+    void jpegUploadAppliesExifOrientationBeforeRemovingMetadata() throws Exception {
+        var author = saveUser("jpeg-orientation", Role.WRITER);
+        var original = new BufferedImage(40, 20, BufferedImage.TYPE_INT_RGB);
+        var graphics = original.createGraphics();
+        graphics.setColor(Color.RED);
+        graphics.fillRect(0, 0, 20, 20);
+        graphics.setColor(Color.BLUE);
+        graphics.fillRect(20, 0, 20, 20);
+        graphics.dispose();
+
+        var jpeg = new ByteArrayOutputStream();
+        ImageIO.write(original, "jpeg", jpeg);
+        var encoded = jpeg.toByteArray();
+        var exif = HexFormat.of().parseHex("45786966000049492a0008000000010012010300010000000600000000000000");
+        var input = new ByteArrayOutputStream();
+        try (var output = new DataOutputStream(input)) {
+            output.write(encoded, 0, 2);
+            output.writeShort(0xffe1);
+            output.writeShort(exif.length + 2);
+            output.write(exif);
+            output.write(encoded, 2, encoded.length - 2);
+        }
+
+        var file = new MockMultipartFile("file", "portrait.jpg", "image/jpeg", input.toByteArray());
+        var result = mvc.perform(multipart("/api/attachments").file(file).param("isImage", "true")
+                        .with(loggedInAs(author.getId())))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String id = JsonPath.read(result.getResponse().getContentAsString(), "$.data.attachment.id");
+        var attachment = attachmentRepository.findById(id).orElseThrow();
+        var bytes = Files.readAllBytes(storageDirectory.resolve(attachment.getStorageKey()));
+        var cleaned = ImageIO.read(new ByteArrayInputStream(bytes));
+
+        assertThat(new String(bytes, StandardCharsets.ISO_8859_1)).doesNotContain("Exif");
+        assertThat(cleaned.getWidth()).isEqualTo(20);
+        assertThat(cleaned.getHeight()).isEqualTo(40);
+        assertThat(new Color(cleaned.getRGB(10, 8)).getRed()).isGreaterThan(220);
+        assertThat(new Color(cleaned.getRGB(10, 32)).getBlue()).isGreaterThan(220);
     }
 
     @Test

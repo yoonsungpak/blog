@@ -196,7 +196,9 @@ public class AttachmentService {
 
     private void storeImageWithoutMetadata(InputStream source, Path destination, String format) throws IOException {
         BufferedImage image;
+        int orientation;
         try (var input = new MemoryCacheImageInputStream(source)) {
+            orientation = "jpeg".equals(format) ? JpegOrientation.read(input) : 1;
             var reader = ImageIO.getImageReadersByFormatName(format).next();
             try {
                 reader.setInput(input, true, true);
@@ -214,11 +216,14 @@ public class AttachmentService {
         // A fresh raster prevents the source color model from carrying an embedded profile.
         int imageType = image.getColorModel().hasAlpha()
                 ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB;
-        var cleanImage = new BufferedImage(image.getWidth(), image.getHeight(), imageType);
+        int width = image.getWidth();
+        int height = image.getHeight();
+        boolean swapsAxes = orientation >= 5;
+        var cleanImage = new BufferedImage(swapsAxes ? height : width, swapsAxes ? width : height, imageType);
         var graphics = cleanImage.createGraphics();
         try {
             graphics.setComposite(java.awt.AlphaComposite.Src);
-            graphics.drawImage(image, 0, 0, null);
+            graphics.drawImage(image, JpegOrientation.transform(orientation, width, height), null);
         } finally {
             graphics.dispose();
         }
