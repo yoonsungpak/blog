@@ -11,6 +11,8 @@ public enum AttachmentErrorCode implements ErrorCode {
     FILE_TYPE_MISMATCH(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "FILE_TYPE_MISMATCH", "파일 확장자와 실제 MIME 타입이 불일치합니다."),
     FILE_SIZE_EXCEEDED(HttpStatus.CONTENT_TOO_LARGE, "FILE_SIZE_EXCEEDED", "파일 용량이 허용하는 용량을 초과하였습니다."),
     IMAGE_SIZE_EXCEEDED(HttpStatus.CONTENT_TOO_LARGE, "IMAGE_SIZE_EXCEEDED", "이미지는 파일당 10 MB까지 업로드할 수 있습니다."),
+    IMAGE_DIMENSIONS_EXCEEDED(HttpStatus.CONTENT_TOO_LARGE, "IMAGE_DIMENSIONS_EXCEEDED", "이미지는 4천만 픽셀까지 처리할 수 있습니다."),
+    IMAGE_PROCESSING_FAILED(HttpStatus.BAD_REQUEST, "IMAGE_PROCESSING_FAILED", "이미지 파일을 읽을 수 없습니다."),
     ATTACHMENT_COUNT_EXCEEDED(HttpStatus.BAD_REQUEST, "ATTACHMENT_COUNT_EXCEEDED", "일반 첨부파일은 글당 5개까지 추가할 수 있습니다."),
     ATTACHMENT_TOTAL_SIZE_EXCEEDED(HttpStatus.CONTENT_TOO_LARGE, "ATTACHMENT_TOTAL_SIZE_EXCEEDED", "일반 첨부파일 합계는 글당 50 MB까지 추가할 수 있습니다."),
     FILE_VALIDATION_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "FILE_VALIDATION_FAILED", "파일 검증 처리를 실패했습니다."),

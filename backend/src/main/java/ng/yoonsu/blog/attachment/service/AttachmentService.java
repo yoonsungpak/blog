@@ -26,7 +26,12 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 
+import javax.imageio.ImageIO;
+import javax.imageio.stream.FileImageOutputStream;
+import javax.imageio.stream.MemoryCacheImageInputStream;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -79,6 +84,7 @@ public class AttachmentService {
     private static final int MAX_FILE_COUNT = 5;
     private static final long MAX_TOTAL_FILE_SIZE = 50L * 1024 * 1024;
     private static final long MAX_IMAGE_SIZE = 10L * 1024 * 1024;
+    private static final long MAX_IMAGE_PIXELS = 40_000_000;
     private final Tika tika;
     private final AttachmentRepository attachmentRepository;
     private final Path storageDirectory;
@@ -141,6 +147,7 @@ public class AttachmentService {
 
         var storageKey = UUID.randomUUID() + "." + extension;
         var path = storageDirectory.resolve(storageKey);
+        long storedSize;
         try {
             Files.createDirectories(storageDirectory);
             Files.createFile(path);
@@ -156,21 +163,70 @@ public class AttachmentService {
                     }
                 }
             });
-            file.transferTo(path);
+            if (mimeType.equals("image/jpeg") || mimeType.equals("image/png")) {
+                var format = mimeType.equals("image/jpeg") ? "jpeg" : "png";
+                try (var input = file.getInputStream()) {
+                    storeImageWithoutMetadata(input, path, format);
+                }
+            } else {
+                file.transferTo(path);
+            }
+            storedSize = Files.size(path);
+            if (request.isImage() && storedSize > MAX_IMAGE_SIZE) {
+                throw new BusinessException(AttachmentErrorCode.IMAGE_SIZE_EXCEEDED);
+            }
+            if (storedSize > MAX_TOTAL_FILE_SIZE) {
+                throw new BusinessException(AttachmentErrorCode.FILE_SIZE_EXCEEDED);
+            }
         } catch (IOException e) {
             log.warn("Could not store attachment {}", storageKey, e);
             throw new BusinessException(AttachmentErrorCode.FILE_STORAGE_FAILED);
         }
 
         Attachment attachment = new Attachment(storageKey, originalName, mimeType,
-                file.getSize(), request.isImage(), user, null);
+                storedSize, request.isImage(), user, null);
         attachmentRepository.save(attachment);
 
         return new CreateAttachmentResponseDto(
                 DOWNLOAD_PREFIX + attachment.getId(),
                 new CreateAttachmentResponseDto.AttachmentSummary(attachment.getId(), originalName,
-                        file.getSize(), user.getId())
+                        storedSize, user.getId())
         );
+    }
+
+    private void storeImageWithoutMetadata(InputStream source, Path destination, String format) throws IOException {
+        BufferedImage image;
+        try (var input = new MemoryCacheImageInputStream(source)) {
+            var reader = ImageIO.getImageReadersByFormatName(format).next();
+            try {
+                reader.setInput(input, true, true);
+                if ((long) reader.getWidth(0) * reader.getHeight(0) > MAX_IMAGE_PIXELS) {
+                    throw new BusinessException(AttachmentErrorCode.IMAGE_DIMENSIONS_EXCEEDED);
+                }
+                image = reader.read(0);
+            } finally {
+                reader.dispose();
+            }
+        } catch (IOException | IllegalArgumentException e) {
+            throw new BusinessException(AttachmentErrorCode.IMAGE_PROCESSING_FAILED);
+        }
+
+        // A fresh raster prevents the source color model from carrying an embedded profile.
+        int imageType = image.getColorModel().hasAlpha()
+                ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB;
+        var cleanImage = new BufferedImage(image.getWidth(), image.getHeight(), imageType);
+        var graphics = cleanImage.createGraphics();
+        try {
+            graphics.setComposite(java.awt.AlphaComposite.Src);
+            graphics.drawImage(image, 0, 0, null);
+        } finally {
+            graphics.dispose();
+        }
+        try (var output = new FileImageOutputStream(destination.toFile())) {
+            if (!ImageIO.write(cleanImage, format, output)) {
+                throw new IOException("No writer available for " + format);
+            }
+        }
     }
 
     @Transactional(readOnly = true)

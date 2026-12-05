@@ -1,7 +1,10 @@
 package ng.yoonsu.blog;
 
 import com.jayway.jsonpath.JsonPath;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import javax.imageio.ImageIO;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,6 +16,7 @@ import java.util.Base64;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.UUID;
+import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import ng.yoonsu.blog.attachment.domain.Attachment;
@@ -65,7 +69,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 })
 class AttachmentIntegrationTests {
     private static final byte[] PNG = Base64.getDecoder().decode(
-            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6ZAAAAABJRU5ErkJggg==");
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR4nGP4/x8AAwAB//wl3FEAAAAASUVORK5CYII=");
 
     @TempDir
     static Path storageDirectory;
@@ -253,20 +257,27 @@ class AttachmentIntegrationTests {
     void imageUsesDetectedMimeTypeAndBecomesPublicWhenPublished() throws Exception {
         var author = saveUser("image-writer", Role.WRITER);
         var board = boardRepository.save(new Board("공개 글", "image-board", author.getId(), true));
-        var png = PNG;
+        var png = pngWithLocationMetadata();
         var file = new MockMultipartFile("file", "photo.PNG", "application/octet-stream", png);
         var result = mvc.perform(multipart("/api/attachments").file(file).param("isImage", "true")
                         .with(loggedInAs(author.getId())))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.url").exists())
-                .andExpect(jsonPath("$.data.attachment.sizeBytes").value(png.length))
                 .andReturn();
         String url = JsonPath.read(result.getResponse().getContentAsString(), "$.data.url");
         String id = JsonPath.read(result.getResponse().getContentAsString(), "$.data.attachment.id");
         var attachment = attachmentRepository.findById(id).orElseThrow();
         assertThat(attachment.getContentType()).isEqualTo("image/png");
         assertThat(attachment.getCreatedAt()).isNotNull();
-        assertThat(Files.readAllBytes(storageDirectory.resolve(attachment.getStorageKey()))).isEqualTo(png);
+        var stored = Files.readAllBytes(storageDirectory.resolve(attachment.getStorageKey()));
+        assertThat(new String(stored, StandardCharsets.ISO_8859_1)).doesNotContain("private-location");
+        assertThat(attachment.getSizeBytes()).isEqualTo(stored.length);
+        Number reportedSize = JsonPath.read(result.getResponse().getContentAsString(),
+                "$.data.attachment.sizeBytes");
+        assertThat(reportedSize.longValue()).isEqualTo(stored.length);
+        var original = ImageIO.read(new ByteArrayInputStream(png));
+        var cleaned = ImageIO.read(new ByteArrayInputStream(stored));
+        assertThat(cleaned.getRGB(0, 0)).isEqualTo(original.getRGB(0, 0));
 
         mvc.perform(get(url)).andExpect(status().isNotFound());
         mvc.perform(get(url).with(loggedInAs(author.getId())))
@@ -274,7 +285,7 @@ class AttachmentIntegrationTests {
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(content().contentType(MediaType.IMAGE_PNG))
                 .andExpect(header().string("Content-Disposition", startsWith("inline")))
-                .andExpect(content().bytes(png));
+                .andExpect(content().bytes(stored));
 
         mvc.perform(post("/api/posts").with(loggedInAs(author.getId())).contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -285,7 +296,7 @@ class AttachmentIntegrationTests {
                 .andExpect(header().string("Cache-Control", containsString("public")))
                 .andExpect(header().string("Cache-Control", containsString("no-cache")))
                 .andExpect(header().exists("ETag"))
-                .andExpect(content().bytes(png))
+                .andExpect(content().bytes(stored))
                 .andReturn();
         var etag = publicResponse.getResponse().getHeader("ETag");
         mvc.perform(get(url).header("If-None-Match", etag))
@@ -297,6 +308,24 @@ class AttachmentIntegrationTests {
         mvc.perform(delete("/api/posts/{id}", post.getId()).with(loggedInAs(author.getId())))
                 .andExpect(status().isOk());
         mvc.perform(get(url).header("If-None-Match", etag)).andExpect(status().isNotFound());
+    }
+
+    private static byte[] pngWithLocationMetadata() throws Exception {
+        var bytes = new ByteArrayOutputStream();
+        var output = new DataOutputStream(bytes);
+        var text = "Location\0private-location".getBytes(StandardCharsets.ISO_8859_1);
+        var type = "tEXt".getBytes(StandardCharsets.US_ASCII);
+        var crc = new CRC32();
+        crc.update(type);
+        crc.update(text);
+        int endChunkOffset = PNG.length - 12;
+        output.write(PNG, 0, endChunkOffset);
+        output.writeInt(text.length);
+        output.write(type);
+        output.write(text);
+        output.writeInt((int) crc.getValue());
+        output.write(PNG, endChunkOffset, 12);
+        return bytes.toByteArray();
     }
 
     @Test
