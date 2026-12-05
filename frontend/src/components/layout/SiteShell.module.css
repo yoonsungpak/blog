@@ -17,10 +17,9 @@
 }
 
 .navbar {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) min(72%, 30rem);
     align-items: center;
-    justify-content: space-between;
     gap: 1rem;
 }
 
@@ -35,11 +34,12 @@
 }
 
 .actions {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(0, max-content) minmax(7rem, 1fr);
     align-items: center;
+    justify-self: end;
     gap: 0.5rem;
-    width: min(100%, 22rem);
+    width: 100%;
 }
 
 .account {
@@ -51,6 +51,13 @@
 
 .authAction {
     flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.username {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 button.authAction {
@@ -65,8 +72,7 @@ button.authAction {
 }
 
 .search {
-    flex: 1;
-    min-width: 7rem;
+    min-width: 0;
 }
 
 .search input {
@@ -109,10 +115,7 @@ button.authAction {
     }
 
     .username {
-        overflow: hidden;
         color: var(--muted);
-        text-overflow: ellipsis;
-        white-space: nowrap;
     }
 
     .navbar .authAction {
@@ -120,12 +123,10 @@ button.authAction {
         align-items: center;
         min-height: 2.75rem;
         padding-inline: 0.125rem;
-        white-space: nowrap;
     }
 
     .search {
         grid-column: 1 / -1;
-        min-width: 0;
     }
 }
 
