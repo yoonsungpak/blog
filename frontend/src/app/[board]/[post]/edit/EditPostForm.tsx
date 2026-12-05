@@ -8,12 +8,14 @@ import { type SubmitEvent, useState } from "react";
 import PostBoardSelect, { type PostBoardOption } from "@/components/posts/PostBoardSelect";
 import PostEditorField from "@/components/posts/PostEditorField";
 import PostAttachmentInputs, { getLocalPostImages, PostResizableImage, usePostAttachments, type PostAttachmentDraft } from "@/components/posts/PostAttachmentInputs";
+import { getPostContentForSave, PostLinkPreview } from "@/components/posts/PostLinkPreview";
 import { PostTextStyle } from "@/components/posts/PostTextStyle";
 
 const extensions = [
     StarterKit.configure({ heading: { levels: [2, 3] }, horizontalRule: false, strike: false, underline: false }),
     PostResizableImage,
     PostTextStyle,
+    PostLinkPreview,
 ];
 
 export default function EditPostForm({ postId, boards, boardId, initialTitle, initialContent, initialAttachments, postHref }: {
@@ -51,8 +53,7 @@ export default function EditPostForm({ postId, boards, boardId, initialTitle, in
             return;
         }
         const title = String(fields.get("title") ?? "").trim();
-        const content = editor.getHTML();
-        if (!title || (!editor.getText().trim() && !content.includes("<img "))) {
+        if (!title || (!editor.getText().trim() && !editor.getHTML().includes("<img "))) {
             setError("제목과 본문을 입력해 주세요.");
             return;
         }
@@ -60,6 +61,8 @@ export default function EditPostForm({ postId, boards, boardId, initialTitle, in
         setSaving(true);
         setError("");
         try {
+            const attachmentPayload = attachments.getPayload(editor);
+            const content = await getPostContentForSave(editor);
             const response = await fetch(`/api/posts/${postId}`, {
                 method: "PATCH",
                 redirect: "error",
@@ -68,7 +71,7 @@ export default function EditPostForm({ postId, boards, boardId, initialTitle, in
                     title,
                     content,
                     ...(board.id !== boardId && { board_id: String(board.id) }),
-                    ...attachments.getPayload(editor),
+                    ...attachmentPayload,
                 }),
             });
             if (!response.ok) {

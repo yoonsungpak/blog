@@ -1,3 +1,4 @@
+import PostBody from "@/components/posts/PostBody";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -72,7 +73,7 @@ async function PostContent({ params }: Pick<PageProps<"/[board]/[post]">, "param
                         </div>
                     </div>
                 </header>
-                <div className={styles.content} dangerouslySetInnerHTML={{ __html: sanitizePostContent(post.content, files) }} />
+                <PostBody className={styles.content} html={sanitizePostContent(post.content, files)} />
                 {files.length > 0 && (
                     <section className="mt-4 pt-3 border-top" aria-labelledby="post-attachments">
                         <h2 id="post-attachments" className="h6">첨부파일</h2>

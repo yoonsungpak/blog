@@ -98,3 +98,54 @@ a:hover {
 .post-editor-preview .ProseMirror-selectednode {
     outline: none;
 }
+
+figure[data-link-preview="true"] {
+    display: flex;
+    overflow: hidden;
+    margin: 1rem 0;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 0.75rem;
+    background: var(--paper);
+    white-space: normal;
+}
+
+figure[data-link-preview="true"] > img {
+    align-self: start;
+    width: clamp(4.5rem, 18%, 6rem);
+    flex: none;
+    object-fit: cover;
+    aspect-ratio: 1;
+}
+
+figure[data-link-preview="true"] figcaption {
+    display: grid;
+    align-content: center;
+    gap: 0.1875rem;
+    flex: 1;
+    min-width: 0;
+    padding: 0.75rem 1rem;
+    overflow-wrap: anywhere;
+    line-height: 1.4;
+}
+
+figure[data-link-preview="true"] figcaption > a {
+    justify-self: start;
+    color: var(--accent-text);
+}
+
+figure[data-link-preview="true"] figcaption > span,
+figure[data-link-preview="true"] figcaption > small {
+    font-size: 0.875rem;
+    color: var(--muted);
+}
+
+figure[data-link-preview="true"][data-youtube-id] {
+    display: block;
+}
+
+figure[data-link-preview="true"][data-youtube-id] iframe {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border: 0;
+}

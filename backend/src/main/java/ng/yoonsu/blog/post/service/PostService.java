@@ -44,7 +44,10 @@ public class PostService {
 
     private static final PolicyFactory CONTENT_POLICY = new HtmlPolicyBuilder()
             .allowElements("p", "br", "h2", "h3", "strong", "em", "b", "i",
-                    "ul", "ol", "li", "blockquote", "pre", "code", "a", "img", "span")
+                    "ul", "ol", "li", "blockquote", "pre", "code", "a", "img", "span", "figure", "figcaption", "small")
+            .allowAttributes("data-link-preview").matching((element, attribute, value) -> "true".equals(value) ? value : null)
+            .onElements("figure")
+            .allowAttributes("data-youtube-id").matching(Pattern.compile("[A-Za-z0-9_-]{11}")).onElements("figure")
             .allowAttributes("href").onElements("a")
             .allowAttributes("style").matching((element, attribute, value) -> sanitizeTextStyle(value))
             .onElements("span")

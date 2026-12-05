@@ -11,12 +11,14 @@ import PostEditorField from "@/components/posts/PostEditorField";
 import PostAttachmentInputs, {
     getLocalPostImages, PostResizableImage, usePostAttachments,
 } from "@/components/posts/PostAttachmentInputs";
+import { getPostContentForSave, PostLinkPreview } from "@/components/posts/PostLinkPreview";
 import { PostTextStyle } from "@/components/posts/PostTextStyle";
 
 const extensions = [
     StarterKit.configure({ heading: { levels: [2, 3] }, horizontalRule: false, strike: false, underline: false }),
     PostResizableImage,
     PostTextStyle,
+    PostLinkPreview,
 ];
 
 type WritePostFormProps = {
@@ -76,8 +78,7 @@ function WritePostDraft({ boards, initialBoard }: WritePostFormProps) {
             return;
         }
         const title = String(fields.get("title") ?? "").trim();
-        const content = editor.getHTML();
-        if (!title || (!editor.getText().trim() && !content.includes("<img "))) {
+        if (!title || (!editor.getText().trim() && !editor.getHTML().includes("<img "))) {
             setError("제목과 본문을 입력해 주세요.");
             return;
         }
@@ -86,6 +87,7 @@ function WritePostDraft({ boards, initialBoard }: WritePostFormProps) {
         setSaving(true);
         try {
             const attachmentPayload = attachments.getPayload(editor);
+            const content = await getPostContentForSave(editor);
             const captchaHeaders = await getSubmissionCaptchaHeaders(captchaContainer.current, "turnstile", "post_create");
             const response = await fetch("/api/posts", {
                 method: "POST",

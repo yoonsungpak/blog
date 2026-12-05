@@ -112,6 +112,27 @@ class PostIntegrationTests {
                 .doesNotContain("75%", "-5");
     }
 
+    @Test
+    void postUpdatePreservesLinkPreviewMarkup() throws Exception {
+        var author = saveUser(Role.WRITER);
+        var post = postRepository.saveAndFlush(new Post(author, board, "링크 미리보기", "원래 본문"));
+
+        mvc.perform(patch("/api/posts/{id}", post.getId()).with(loggedInAs(author.getId()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"content":"<figure data-link-preview='true' onclick='alert(1)'><img src='https://example.com/cover.png'><figcaption><a href='https://example.com/'><strong>링크 제목</strong></a><span>설명</span><small>example.com</small></figcaption></figure><figure data-link-preview='true' data-youtube-id='M7lc1UVf-VE'><figcaption><a href='https://youtu.be/M7lc1UVf-VE'>YouTube</a></figcaption><iframe src='https://example.com/'></iframe></figure>"}
+                                """))
+                .andExpect(status().isOk());
+
+        entityManager.flush();
+        entityManager.clear();
+        var content = postRepository.findById(post.getId()).orElseThrow().getContent();
+        assertThat(content).contains("<figure data-link-preview=\"true\">", "<figcaption>",
+                        "https://example.com/cover.png", "<strong>링크 제목</strong>", "<small>example.com</small>",
+                        "data-youtube-id=\"M7lc1UVf-VE\"")
+                .doesNotContain("onclick", "<iframe");
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void adminCanUpdatePostsRegardlessOfAuthor(boolean hasAuthor) throws Exception {
