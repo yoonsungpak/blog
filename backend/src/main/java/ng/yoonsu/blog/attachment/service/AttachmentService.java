@@ -198,7 +198,7 @@ public class AttachmentService {
         BufferedImage image;
         int orientation;
         try (var input = new MemoryCacheImageInputStream(source)) {
-            orientation = "jpeg".equals(format) ? JpegOrientation.read(input) : 1;
+            orientation = ImageOrientation.read(input, format);
             var reader = ImageIO.getImageReadersByFormatName(format).next();
             try {
                 reader.setInput(input, true, true);
@@ -223,7 +223,7 @@ public class AttachmentService {
         var graphics = cleanImage.createGraphics();
         try {
             graphics.setComposite(java.awt.AlphaComposite.Src);
-            graphics.drawImage(image, JpegOrientation.transform(orientation, width, height), null);
+            graphics.drawImage(image, ImageOrientation.transform(orientation, width, height), null);
         } finally {
             graphics.dispose();
         }

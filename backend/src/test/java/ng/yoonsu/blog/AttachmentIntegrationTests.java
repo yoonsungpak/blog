@@ -37,6 +37,8 @@ import ng.yoonsu.blog.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
@@ -256,9 +258,10 @@ class AttachmentIntegrationTests {
                 .andExpect(content().bytes(bytes));
     }
 
-    @Test
-    void jpegUploadAppliesExifOrientationBeforeRemovingMetadata() throws Exception {
-        var author = saveUser("jpeg-orientation", Role.WRITER);
+    @ParameterizedTest
+    @ValueSource(strings = {"jpeg", "png"})
+    void imageUploadAppliesExifOrientationBeforeRemovingMetadata(String format) throws Exception {
+        var author = saveUser(format + "-orientation", Role.WRITER);
         var original = new BufferedImage(40, 20, BufferedImage.TYPE_INT_RGB);
         var graphics = original.createGraphics();
         graphics.setColor(Color.RED);
@@ -267,20 +270,14 @@ class AttachmentIntegrationTests {
         graphics.fillRect(20, 0, 20, 20);
         graphics.dispose();
 
-        var jpeg = new ByteArrayOutputStream();
-        ImageIO.write(original, "jpeg", jpeg);
-        var encoded = jpeg.toByteArray();
-        var exif = HexFormat.of().parseHex("45786966000049492a0008000000010012010300010000000600000000000000");
-        var input = new ByteArrayOutputStream();
-        try (var output = new DataOutputStream(input)) {
-            output.write(encoded, 0, 2);
-            output.writeShort(0xffe1);
-            output.writeShort(exif.length + 2);
-            output.write(exif);
-            output.write(encoded, 2, encoded.length - 2);
-        }
+        var buffer = new ByteArrayOutputStream();
+        ImageIO.write(original, format, buffer);
+        var encoded = buffer.toByteArray();
+        var tiff = HexFormat.of().parseHex("49492a0008000000010012010300010000000600000000000000");
+        boolean jpeg = "jpeg".equals(format);
+        var input = jpeg ? jpegWithExif(encoded, tiff) : pngWithChunk(encoded, 33, "eXIf", tiff);
 
-        var file = new MockMultipartFile("file", "portrait.jpg", "image/jpeg", input.toByteArray());
+        var file = new MockMultipartFile("file", "portrait." + format, "image/" + format, input);
         var result = mvc.perform(multipart("/api/attachments").file(file).param("isImage", "true")
                         .with(loggedInAs(author.getId())))
                 .andExpect(status().isCreated())
@@ -290,11 +287,24 @@ class AttachmentIntegrationTests {
         var bytes = Files.readAllBytes(storageDirectory.resolve(attachment.getStorageKey()));
         var cleaned = ImageIO.read(new ByteArrayInputStream(bytes));
 
-        assertThat(new String(bytes, StandardCharsets.ISO_8859_1)).doesNotContain("Exif");
+        assertThat(new String(bytes, StandardCharsets.ISO_8859_1)).doesNotContain(jpeg ? "Exif" : "eXIf");
         assertThat(cleaned.getWidth()).isEqualTo(20);
         assertThat(cleaned.getHeight()).isEqualTo(40);
         assertThat(new Color(cleaned.getRGB(10, 8)).getRed()).isGreaterThan(220);
         assertThat(new Color(cleaned.getRGB(10, 32)).getBlue()).isGreaterThan(220);
+    }
+
+    private static byte[] jpegWithExif(byte[] jpeg, byte[] tiff) throws Exception {
+        var input = new ByteArrayOutputStream();
+        try (var output = new DataOutputStream(input)) {
+            output.write(jpeg, 0, 2);
+            output.writeShort(0xffe1);
+            output.writeShort(tiff.length + 8);
+            output.writeBytes("Exif\0\0");
+            output.write(tiff);
+            output.write(jpeg, 2, jpeg.length - 2);
+        }
+        return input.toByteArray();
     }
 
     @Test
@@ -355,20 +365,23 @@ class AttachmentIntegrationTests {
     }
 
     private static byte[] pngWithLocationMetadata() throws Exception {
+        var text = "Location\0private-location".getBytes(StandardCharsets.ISO_8859_1);
+        return pngWithChunk(PNG, PNG.length - 12, "tEXt", text);
+    }
+
+    private static byte[] pngWithChunk(byte[] png, int offset, String chunkType, byte[] data) throws Exception {
         var bytes = new ByteArrayOutputStream();
         var output = new DataOutputStream(bytes);
-        var text = "Location\0private-location".getBytes(StandardCharsets.ISO_8859_1);
-        var type = "tEXt".getBytes(StandardCharsets.US_ASCII);
+        var type = chunkType.getBytes(StandardCharsets.US_ASCII);
         var crc = new CRC32();
         crc.update(type);
-        crc.update(text);
-        int endChunkOffset = PNG.length - 12;
-        output.write(PNG, 0, endChunkOffset);
-        output.writeInt(text.length);
+        crc.update(data);
+        output.write(png, 0, offset);
+        output.writeInt(data.length);
         output.write(type);
-        output.write(text);
+        output.write(data);
         output.writeInt((int) crc.getValue());
-        output.write(PNG, endChunkOffset, 12);
+        output.write(png, offset, png.length - offset);
         return bytes.toByteArray();
     }
 
