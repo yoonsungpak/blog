@@ -74,6 +74,8 @@
 }
 
 .content p {
+    /* The editor saves each blank line as an empty paragraph. */
+    min-block-size: 1lh;
     margin-bottom: .625rem;
 }
 
