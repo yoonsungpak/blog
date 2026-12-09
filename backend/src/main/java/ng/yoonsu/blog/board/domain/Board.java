@@ -1,6 +1,8 @@
 package ng.yoonsu.blog.board.domain;
 
 import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.Setter;
 import ng.yoonsu.blog.user.domain.User;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.DynamicUpdate;
@@ -26,18 +28,27 @@ import java.util.Objects;
         }
 )
 public class Board {
+    @Getter
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Setter
+    @Getter
     private String url;
 
+    @Setter
+    @Getter
     @Column
     private String name;
 
+    @Setter
+    @Getter
     @Column(nullable = false)
     private boolean isPublic = true;
 
+    @Setter
+    @Getter
     @Column(name = "display_order", nullable = false)
     @ColumnDefault("0")
     private long displayOrder;
@@ -47,6 +58,7 @@ public class Board {
     @OnDelete(action = OnDeleteAction.SET_NULL)
     private Category category;
 
+    @Getter
     @Column(name = "created_by", updatable = false)
     private String createdBy;
 
@@ -56,10 +68,12 @@ public class Board {
             foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     private User creator;
 
+    @Getter
     @CreatedDate
     @Column(name = "created_at", updatable = false)
     private Instant createdAt;
 
+    @Getter
     @LastModifiedDate
     @Column(name = "updated_at")
     private Instant updatedAt;
@@ -74,42 +88,6 @@ public class Board {
         this.isPublic = isPublic;
     }
 
-    public Long getId() {
-        return this.id;
-    }
-
-    public String getUrl() {
-        return this.url;
-    }
-
-    public void setUrl(String url) {
-        this.url = url;
-    }
-
-    public String getName() {
-        return this.name;
-    }
-
-    public void setName(String name) {
-        this.name = name;
-    }
-
-    public boolean getPublic() {
-        return this.isPublic;
-    }
-
-    public void setPublic(boolean isPublic) {
-        this.isPublic = isPublic;
-    }
-
-    public long getDisplayOrder() {
-        return this.displayOrder;
-    }
-
-    public void setDisplayOrder(long displayOrder) {
-        this.displayOrder = displayOrder;
-    }
-
     public Long getCategoryId() {
         return category == null ? null : category.getId();
     }
@@ -120,17 +98,5 @@ public class Board {
             this.category = category;
             this.displayOrder = 0;
         }
-    }
-
-    public String getCreatedBy() {
-        return this.createdBy;
-    }
-
-    public Instant getCreatedAt() {
-        return this.createdAt;
-    }
-
-    public Instant getUpdatedAt() {
-        return this.updatedAt;
     }
 }

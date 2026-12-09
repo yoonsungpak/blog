@@ -49,7 +49,7 @@ public class CommentService {
         var user = authenticatedUser == null ? null
                 : userRepository.findByIdAndDeletedAtIsNull(authenticatedUser.userId())
                         .orElseThrow(() -> new BusinessException(UserErrorCode.INVALID_USER));
-        if (!post.getBoard().getPublic() && (user == null || user.getRole() != Role.ADMIN)) {
+        if (!post.getBoard().isPublic() && (user == null || user.getRole() != Role.ADMIN)) {
             throw new BusinessException(PostErrorCode.POST_NOT_FOUND);
         }
 
@@ -110,7 +110,7 @@ public class CommentService {
 
     private Post findReadablePost(String boardSlug, String rawPostId, AuthenticatedUser authenticatedUser) {
         var post = findPost(boardSlug, rawPostId);
-        if (!post.getBoard().getPublic() && (authenticatedUser == null
+        if (!post.getBoard().isPublic() && (authenticatedUser == null
                 || userRepository.findByIdAndDeletedAtIsNull(authenticatedUser.userId())
                         .filter(user -> user.getRole() == Role.ADMIN).isEmpty())) {
             throw new BusinessException(PostErrorCode.POST_NOT_FOUND);

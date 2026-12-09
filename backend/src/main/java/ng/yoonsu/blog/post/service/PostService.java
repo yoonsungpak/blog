@@ -182,7 +182,7 @@ public class PostService {
         if (!admin) {
             var author = post.getAuthor();
             if (requestUser.getRole() != Role.WRITER || author == null ||
-                    !requestUser.getId().equals(author.getId()) || !post.getBoard().getPublic()) {
+                    !requestUser.getId().equals(author.getId()) || !post.getBoard().isPublic()) {
                 throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
             }
         }
@@ -207,7 +207,7 @@ public class PostService {
             var board = boardRepository.findById(boardId)
                     .orElseThrow(() -> new BusinessException(BoardErrorCode.BOARD_NOT_FOUND));
 
-            if (!board.getPublic() && !admin)
+            if (!board.isPublic() && !admin)
                 throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
 
             post.setBoard(board);

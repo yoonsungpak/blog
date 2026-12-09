@@ -239,7 +239,7 @@ public class AttachmentService {
         var attachment = attachmentRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(AttachmentErrorCode.ATTACHMENT_NOT_FOUND));
         var post = attachment.getPost();
-        boolean publicPost = post != null && post.getDeletedAt() == null && post.getBoard().getPublic();
+        boolean publicPost = post != null && post.getDeletedAt() == null && post.getBoard().isPublic();
         if (!publicPost) {
             if (user == null || (post != null && post.getDeletedAt() != null)) {
                 throw new BusinessException(AttachmentErrorCode.ATTACHMENT_NOT_FOUND);

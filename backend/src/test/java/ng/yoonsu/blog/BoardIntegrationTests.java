@@ -317,7 +317,7 @@ class BoardIntegrationTests extends ApiIntegrationTestSupport {
                 .andExpect(jsonPath("$.code").value("BOARD_UPDATED"));
 
         var updated = boardRepository.findById(board.getId()).orElseThrow();
-        assertThat(updated.getPublic()).isFalse();
+        assertThat(updated.isPublic()).isFalse();
         assertThat(updated.getName()).isEqualTo(board.getName());
         assertThat(updated.getUrl()).isEqualTo(board.getUrl());
     }
@@ -337,7 +337,7 @@ class BoardIntegrationTests extends ApiIntegrationTestSupport {
         var updated = boardRepository.findById(board.getId()).orElseThrow();
         assertThat(updated.getName()).isEqualTo("새 이름");
         assertThat(updated.getUrl()).isEqualTo("new-board-url");
-        assertThat(updated.getPublic()).isFalse();
+        assertThat(updated.isPublic()).isFalse();
     }
 
     @Test
@@ -392,7 +392,7 @@ class BoardIntegrationTests extends ApiIntegrationTestSupport {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
 
-        assertThat(boardRepository.findById(board.getId()).orElseThrow().getPublic()).isTrue();
+        assertThat(boardRepository.findById(board.getId()).orElseThrow().isPublic()).isTrue();
     }
 
     @Test
