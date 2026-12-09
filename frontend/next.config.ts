@@ -13,6 +13,10 @@ const nextConfig: NextConfig = {
     async rewrites() {
         return [
             {
+                source: "/sitemap.xml",
+                destination: "http://localhost:3001/sitemap.xml",
+            },
+            {
                 source: "/api/:path*",
                 destination: "http://localhost:3001/api/:path*",
             },

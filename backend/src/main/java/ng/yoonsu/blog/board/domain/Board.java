@@ -3,6 +3,7 @@ package ng.yoonsu.blog.board.domain;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
+import ng.yoonsu.blog.post.domain.Post;
 import ng.yoonsu.blog.user.domain.User;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.DynamicUpdate;
@@ -13,6 +14,7 @@ import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 
 @Entity
@@ -67,6 +69,11 @@ public class Board {
     @JoinColumn(name = "created_by", insertable = false, updatable = false,
             foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     private User creator;
+
+    @Getter
+    @OrderBy("id ASC")
+    @OneToMany(mappedBy = "board", fetch = FetchType.LAZY)
+    private List<Post> posts;
 
     @Getter
     @CreatedDate
