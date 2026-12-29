@@ -189,11 +189,11 @@ public class CommentService {
                 throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
             }
             if (!passwordEncoder.matches(password, comment.getPassword())) {
-                throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
+                throw new BusinessException(CommonErrorCode.PASSWORD_MISMATCH);
             }
         } else if (user == null || comment.getAuthor() == null
                 || !user.getId().equals(comment.getAuthor().getId())) {
-            throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
+            throw new BusinessException(CommonErrorCode.PASSWORD_MISMATCH);
         }
     }
 }
