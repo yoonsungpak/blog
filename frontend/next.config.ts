@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { getBackendOrigin } from "./src/lib/backend/backendOrigin";
 
 const nextConfig: NextConfig = {
     output: process.env.BUILD_RELEASE === "true" ? "standalone" : undefined,
@@ -11,14 +12,15 @@ const nextConfig: NextConfig = {
         proxyClientMaxBodySize: 51 * 1024 * 1024,
     },
     async rewrites() {
+        const backendOrigin = getBackendOrigin();
         return [
             {
                 source: "/sitemap.xml",
-                destination: "http://localhost:3001/sitemap.xml",
+                destination: `${backendOrigin}/sitemap.xml`,
             },
             {
                 source: "/api/:path*",
-                destination: "http://localhost:3001/api/:path*",
+                destination: `${backendOrigin}/api/:path*`,
             },
         ];
     },
