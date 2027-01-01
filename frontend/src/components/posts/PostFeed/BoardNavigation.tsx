@@ -5,7 +5,11 @@ import { getSiteSettings } from "@/lib/site-settings/siteSettings";
 import BoardSidebar from "./BoardSidebar";
 import styles from "./PostFeed.module.css";
 
-export default async function BoardNavigation({ boardId, drawer = false }: { boardId?: number; drawer?: boolean }) {
+export default async function BoardNavigation({ boardId, drawer = false, isAboutPage = false }: {
+    boardId?: number;
+    drawer?: boolean;
+    isAboutPage?: boolean;
+}) {
     const repository = new BoardRepository();
     const [boards, categories, { aboutEnabled }] = await Promise.all([
         repository.findVisible(),
@@ -15,8 +19,8 @@ export default async function BoardNavigation({ boardId, drawer = false }: { boa
     const board = boards.find(({ id }) => id === boardId);
     return (
         <BoardSidebar drawer={drawer}>
-            {aboutEnabled && <Link href="/about">소개</Link>}
-            <Link href="/" aria-current={board ? undefined : "page"}>전체 글</Link>
+            {aboutEnabled && <Link href="/about" aria-current={isAboutPage ? "page" : undefined}>소개</Link>}
+            <Link href="/" aria-current={!board && !isAboutPage ? "page" : undefined}>전체 글</Link>
             {groupBoards(boards.filter(({ url }) => url), categories).map(({ category, boards }) => {
                 if (!boards.length) return null;
 
