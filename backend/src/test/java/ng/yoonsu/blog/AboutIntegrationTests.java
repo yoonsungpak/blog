@@ -44,6 +44,22 @@ class AboutIntegrationTests extends ApiIntegrationTestSupport {
                 .andExpect(jsonPath("$.data.content").value("소개 본문"));
     }
 
+    @Test
+    void storesOnlyAllowedHtmlInAboutContent() throws Exception {
+        var admin = mockAdmin();
+        enableAbout(admin);
+
+        mvc.perform(patch(ENDPOINT).with(admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"content":"<section><p id='intro'>소개 <strong>본문</strong></p></section>"}
+                                """))
+                .andExpect(status().isOk());
+
+        mvc.perform(get(ENDPOINT))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content").value("<p>소개 <strong>본문</strong></p>"));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"{\"content\":null}", "{\"content\":\"\"}", "{\"content\":\"   \"}"})
     void nullOrBlankContentClearsTheStoredAbout(String payload) throws Exception {

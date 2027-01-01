@@ -5,6 +5,7 @@ import ng.yoonsu.blog.about.dto.get.GetAboutResponseDto;
 import ng.yoonsu.blog.about.dto.set.SetAboutRequestDto;
 import ng.yoonsu.blog.common.exception.BusinessException;
 import ng.yoonsu.blog.common.exception.CommonErrorCode;
+import ng.yoonsu.blog.common.security.HtmlContentSanitizer;
 import ng.yoonsu.blog.sitesettings.service.SiteSettingsService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +32,7 @@ public class AboutService {
         }
 
         var content = requestDto.content();
-        siteSettingsService.updateAbout(content == null || content.isBlank() ? null : content);
+        var sanitized = content == null || content.isBlank() ? "" : HtmlContentSanitizer.sanitize(content);
+        siteSettingsService.updateAbout(sanitized.isBlank() ? null : sanitized);
     }
 }
