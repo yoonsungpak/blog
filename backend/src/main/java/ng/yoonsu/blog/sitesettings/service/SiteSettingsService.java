@@ -32,6 +32,20 @@ public class SiteSettingsService {
         settings.updateImages(request.faviconImage(), request.profileImage());
     }
 
+    public record AboutSettings(boolean enabled, String content) {}
+
+    @Transactional(readOnly = true)
+    public AboutSettings getAbout() {
+        var settings = repository.findById(SiteSettings.SINGLETON_ID).orElseThrow();
+        return new AboutSettings(settings.isAboutEnabled(), settings.getAboutContent());
+    }
+
+    @Transactional
+    public void updateAbout(String aboutContent) {
+        var settings = repository.findById(SiteSettings.SINGLETON_ID).orElseThrow();
+        settings.updateAbout(aboutContent);
+    }
+
     private static String strip(String value) {
         return value == null ? "" : value.strip();
     }

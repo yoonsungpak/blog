@@ -17,3 +17,4 @@ class SiteSettings(BaseModel):
     favicon_image: Mapped[str | None] = mapped_column(Text())
     profile_image: Mapped[str | None] = mapped_column(Text())
     about_enabled: Mapped[bool] = mapped_column(Boolean(), server_default=text("0"))
+    about_content: Mapped[str | None] = mapped_column(Text())

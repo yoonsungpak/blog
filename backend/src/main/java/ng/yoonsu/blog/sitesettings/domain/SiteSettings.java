@@ -45,6 +45,9 @@ public class SiteSettings {
     @Column(name = "about_enabled", nullable = false)
     private boolean aboutEnabled;
 
+    @Column(name = "about_content", columnDefinition = "TEXT")
+    private String aboutContent;
+
     protected SiteSettings() {}
 
     public static SiteSettings defaults() {
@@ -76,6 +79,18 @@ public class SiteSettings {
         if (profileImage != null) {
             this.profileImage = profileImage.isEmpty() ? null : profileImage;
         }
+    }
+
+    public boolean isAboutEnabled() {
+        return aboutEnabled;
+    }
+
+    public String getAboutContent() {
+        return aboutContent;
+    }
+
+    public void updateAbout(String aboutContent) {
+        this.aboutContent = aboutContent;
     }
 
     public void updateAboutEnabled(Boolean aboutEnabled) {

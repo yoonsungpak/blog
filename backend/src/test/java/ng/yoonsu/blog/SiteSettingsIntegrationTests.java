@@ -2,14 +2,17 @@ package ng.yoonsu.blog;
 
 import java.util.Optional;
 import ng.yoonsu.blog.sitesettings.repository.SiteSettingsRepository;
+import ng.yoonsu.blog.sitesettings.service.SiteSettingsService;
 import ng.yoonsu.blog.user.domain.Role;
 import ng.yoonsu.blog.user.domain.User;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -17,6 +20,35 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class SiteSettingsIntegrationTests extends ApiIntegrationTestSupport {
     @Autowired
     private SiteSettingsRepository repository;
+
+    @Autowired
+    private SiteSettingsService siteSettingsService;
+
+    @Test
+    @Transactional
+    void publicAboutEndpointOnlyExposesContentWhenEnabled() throws Exception {
+        siteSettingsService.updateAbout("소개 본문");
+
+        mvc.perform(get("/api/about"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+
+        mvc.perform(put("/api/admin/site-settings").with(mockAdmin()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"siteTitle":"Blog","aboutEnabled":true}
+                                """))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/api/about"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content").value("소개 본문"));
+
+        siteSettingsService.updateAbout(null);
+        mvc.perform(get("/api/about"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content").hasJsonPath())
+                .andExpect(jsonPath("$.data.content").isEmpty());
+    }
 
     @Test
     void aboutPageDefaultsToDisabledAndCanBeToggled() throws Exception {
