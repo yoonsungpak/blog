@@ -34,5 +34,7 @@ public record UpdateSiteSettingsRequest(
         @Size(max = 1398130, message = "프로필 사진은 1 MiB까지 업로드할 수 있습니다.")
         @Pattern(regexp = "(?:data:image/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2})?",
                 message = "프로필 사진은 PNG, JPEG 또는 WebP 형식이어야 합니다.")
-        String profileImage
+        String profileImage,
+
+        Boolean aboutEnabled
 ) {}

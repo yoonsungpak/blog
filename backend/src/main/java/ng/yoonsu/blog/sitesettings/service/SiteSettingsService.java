@@ -28,6 +28,7 @@ public class SiteSettingsService {
         var themeColor = request.themeColor() == null ? null : request.themeColor().toLowerCase(Locale.ROOT);
         settings.update(request.siteTitle().strip(), strip(request.siteDescription()),
                 strip(request.profileName()), strip(request.profileBio()), themeColor, request.githubUrl());
+        settings.updateAboutEnabled(request.aboutEnabled());
         settings.updateImages(request.faviconImage(), request.profileImage());
     }
 

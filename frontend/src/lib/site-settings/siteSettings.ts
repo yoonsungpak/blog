@@ -7,6 +7,7 @@ import { getDb } from "@/lib/db/getDb";
 
 const siteSettings = sqliteTable("site_settings", {
     id: integer("id").primaryKey(),
+    aboutEnabled: integer("about_enabled", { mode: "boolean" }).notNull(),
     siteTitle: text("site_title").notNull(),
     siteDescription: text("site_description").notNull(),
     profileName: text("profile_name").notNull(),
@@ -20,6 +21,7 @@ const siteSettings = sqliteTable("site_settings", {
 export const DEFAULT_THEME_COLOR = "#28533c";
 
 const defaults = {
+    aboutEnabled: false,
     siteTitle: "Blog",
     siteDescription: "블로그를 만들면서 결정한 것과 배운 것을 기록합니다.",
     profileName: "",
@@ -34,6 +36,7 @@ export const getSiteSettings = cache(async () => {
     await connection();
 
     const settings = getDb().select({
+        aboutEnabled: siteSettings.aboutEnabled,
         siteTitle: siteSettings.siteTitle,
         siteDescription: siteSettings.siteDescription,
         profileName: siteSettings.profileName,

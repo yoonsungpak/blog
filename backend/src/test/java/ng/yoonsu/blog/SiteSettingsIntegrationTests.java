@@ -19,6 +19,34 @@ class SiteSettingsIntegrationTests extends ApiIntegrationTestSupport {
     private SiteSettingsRepository repository;
 
     @Test
+    void aboutPageDefaultsToDisabledAndCanBeToggled() throws Exception {
+        var endpoint = "/api/admin/site-settings";
+        var admin = mockAdmin();
+        assertThat(repository.findById(1).orElseThrow()).extracting("aboutEnabled").isEqualTo(false);
+
+        mvc.perform(put(endpoint).with(admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"siteTitle":"Blog","aboutEnabled":true}
+                                """))
+                .andExpect(status().isOk());
+        assertThat(repository.findById(1).orElseThrow()).extracting("aboutEnabled").isEqualTo(true);
+
+        mvc.perform(put(endpoint).with(admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"siteTitle":"Blog"}
+                                """))
+                .andExpect(status().isOk());
+        assertThat(repository.findById(1).orElseThrow()).extracting("aboutEnabled").isEqualTo(true);
+
+        mvc.perform(put(endpoint).with(admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"siteTitle":"Blog","aboutEnabled":false}
+                                """))
+                .andExpect(status().isOk());
+        assertThat(repository.findById(1).orElseThrow()).extracting("aboutEnabled").isEqualTo(false);
+    }
+
+    @Test
     void savesAndRemovesSiteImagesIndependently() throws Exception {
         var endpoint = "/api/admin/site-settings";
         var admin = mockAdmin();

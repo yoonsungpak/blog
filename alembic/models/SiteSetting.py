@@ -1,4 +1,4 @@
-from sqlalchemy import Integer, String, Text, text
+from sqlalchemy import Boolean, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from models.BaseModel import BaseModel
@@ -16,3 +16,4 @@ class SiteSettings(BaseModel):
     github_url: Mapped[str] = mapped_column(String(500), server_default=text("''"))
     favicon_image: Mapped[str | None] = mapped_column(Text())
     profile_image: Mapped[str | None] = mapped_column(Text())
+    about_enabled: Mapped[bool] = mapped_column(Boolean(), server_default=text("0"))

@@ -1,15 +1,21 @@
 import Link from "next/link";
 import { groupBoards } from "@/lib/board/groupBoards";
 import BoardRepository from "@/lib/board/repository/BoardRepository";
+import { getSiteSettings } from "@/lib/site-settings/siteSettings";
 import BoardSidebar from "./BoardSidebar";
 import styles from "./PostFeed.module.css";
 
 export default async function BoardNavigation({ boardId, drawer = false }: { boardId?: number; drawer?: boolean }) {
     const repository = new BoardRepository();
-    const [boards, categories] = await Promise.all([repository.findVisible(), repository.findCategories()]);
+    const [boards, categories, { aboutEnabled }] = await Promise.all([
+        repository.findVisible(),
+        repository.findCategories(),
+        getSiteSettings(),
+    ]);
     const board = boards.find(({ id }) => id === boardId);
     return (
         <BoardSidebar drawer={drawer}>
+            {aboutEnabled && <Link href="/about">소개</Link>}
             <Link href="/" aria-current={board ? undefined : "page"}>전체 글</Link>
             {groupBoards(boards.filter(({ url }) => url), categories).map(({ category, boards }) => {
                 if (!boards.length) return null;

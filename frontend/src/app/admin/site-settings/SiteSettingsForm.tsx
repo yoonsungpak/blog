@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { type SubmitEvent, useState } from "react";
 
 type Settings = {
+    aboutEnabled: boolean;
     siteTitle: string;
     siteDescription: string;
     profileName: string;
@@ -94,6 +95,7 @@ export default function SiteSettingsForm({ settings, defaultThemeColor }: {
         const formElement = event.currentTarget;
         const form = new FormData(formElement);
         const payload = {
+            aboutEnabled: form.has("aboutEnabled"),
             siteTitle: String(form.get("siteTitle") ?? "").trim(),
             siteDescription: String(form.get("siteDescription") ?? "").trim(),
             profileName: String(form.get("profileName") ?? "").trim(),
@@ -161,6 +163,11 @@ export default function SiteSettingsForm({ settings, defaultThemeColor }: {
                     <label className="form-label" htmlFor="site-description">사이트 소개</label>
                     <textarea className="form-control" id="site-description" name="siteDescription"
                         rows={2} maxLength={200} defaultValue={settings.siteDescription} />
+                </div>
+                <div className="form-check form-switch">
+                    <input className="form-check-input" id="about-enabled" name="aboutEnabled" type="checkbox"
+                        role="switch" defaultChecked={settings.aboutEnabled} />
+                    <label className="form-check-label" htmlFor="about-enabled">소개 페이지 사용</label>
                 </div>
                 <ImageField name="faviconImage" label="파비콘" accept=".png,.ico" current={settings.faviconImage}
                     help="PNG 또는 ICO · 최대 256 KiB" size={24} />
