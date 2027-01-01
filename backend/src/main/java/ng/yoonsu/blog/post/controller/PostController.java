@@ -1,6 +1,7 @@
 package ng.yoonsu.blog.post.controller;
 
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import ng.yoonsu.blog.auth.security.AuthenticatedUser;
 import ng.yoonsu.blog.common.response.ApiResponse;
 import ng.yoonsu.blog.common.security.annotation.WriterOnly;
@@ -8,6 +9,7 @@ import ng.yoonsu.blog.common.security.captcha.CaptchaVerifier;
 import ng.yoonsu.blog.post.dto.create.CreatePostRequestDto;
 import ng.yoonsu.blog.post.dto.get.GetPostListRequestDto;
 import ng.yoonsu.blog.post.dto.get.GetPostListResponseDto;
+import ng.yoonsu.blog.post.dto.get.GetPostResponseDto;
 import ng.yoonsu.blog.post.dto.update.UpdatePostRequestDto;
 import ng.yoonsu.blog.post.service.PostService;
 import org.springframework.http.HttpStatus;
@@ -16,16 +18,12 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
+@RequiredArgsConstructor
 @RequestMapping("/api/posts")
 public class PostController {
 
     private final PostService postService;
     private final CaptchaVerifier captchaVerifier;
-
-    public PostController(PostService postService, CaptchaVerifier captchaVerifier) {
-        this.postService = postService;
-        this.captchaVerifier = captchaVerifier;
-    }
 
     @PostMapping({"/", ""})
     @ResponseStatus(HttpStatus.CREATED)
@@ -50,6 +48,14 @@ public class PostController {
     public ApiResponse<GetPostListResponseDto> getPostList(
             @Valid @ModelAttribute GetPostListRequestDto request) {
         return ApiResponse.ok("SUCCESS", postService.getPostList(request));
+    }
+
+    @GetMapping("/{postId}")
+    @ResponseStatus(HttpStatus.OK)
+    public ApiResponse<GetPostResponseDto> getPost(@PathVariable long postId,
+                                                   @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
+        var response = postService.getPost(postId, authenticatedUser);
+        return ApiResponse.ok("SUCCESS", response);
     }
 
     @PatchMapping("/{postId}")

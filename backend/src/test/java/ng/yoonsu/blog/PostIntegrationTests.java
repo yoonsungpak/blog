@@ -235,6 +235,56 @@ class PostIntegrationTests {
     }
 
     @Test
+    void anonymousUserCanReadPublicPost() throws Exception {
+        var post = postRepository.save(new Post(null, board, "공개 글", "본문"));
+
+        mvc.perform(get("/api/posts/{id}", post.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.post.id").value(Math.toIntExact(post.getId())))
+                .andExpect(jsonPath("$.data.post.title").value("공개 글"))
+                .andExpect(jsonPath("$.data.post.content").value("본문"))
+                .andExpect(jsonPath("$.data.post.createdAt").exists())
+                .andExpect(jsonPath("$.data.post.boardUrl").value(board.getUrl()))
+                .andExpect(jsonPath("$.data.post.boardName").value(board.getName()));
+    }
+
+    @Test
+    void onlyAdminCanReadPrivatePost() throws Exception {
+        var writer = saveUser(Role.WRITER);
+        var admin = saveUser(Role.ADMIN);
+        var privateBoard = boardRepository.save(new Board("비공개 게시판", "private-detail", "admin", false));
+        var post = postRepository.save(new Post(writer, privateBoard, "비공개 글", "본문"));
+
+        mvc.perform(get("/api/posts/{id}", post.getId()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("POST_NOT_FOUND"));
+
+        mvc.perform(get("/api/posts/{id}", post.getId()).with(loggedInAs(writer.getId())))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("POST_NOT_FOUND"));
+
+        mvc.perform(get("/api/posts/{id}", post.getId()).with(loggedInAs(admin.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.post.title").value("비공개 글"));
+    }
+
+    @Test
+    void missingAndDeletedPostsReturnNotFound() throws Exception {
+        var admin = saveUser(Role.ADMIN);
+        var deleted = new Post(null, board, "삭제된 글", "본문");
+        deleted.setDeletedAt(Instant.now());
+        postRepository.save(deleted);
+
+        mvc.perform(get("/api/posts/{id}", Long.MAX_VALUE))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("POST_NOT_FOUND"));
+
+        mvc.perform(get("/api/posts/{id}", deleted.getId()).with(loggedInAs(admin.getId())))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("POST_NOT_FOUND"));
+    }
+
+    @Test
     void anonymousUserListsOnlyPublicNonDeletedPostsAfterCursorInAscendingOrder() throws Exception {
         var author = saveUser(Role.WRITER);
         var privateBoard = boardRepository.save(new Board("비공개 게시판", "private-posts", "admin", false));

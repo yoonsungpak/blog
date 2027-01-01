@@ -6,7 +6,7 @@ import java.time.Instant;
 import java.util.StringJoiner;
 import java.util.regex.Pattern;
 
-import ng.yoonsu.blog.attachment.repository.AttachmentRepository;
+import lombok.RequiredArgsConstructor;
 import ng.yoonsu.blog.auth.security.AuthenticatedUser;
 import ng.yoonsu.blog.attachment.service.AttachmentService;
 import ng.yoonsu.blog.board.exception.BoardErrorCode;
@@ -17,7 +17,8 @@ import ng.yoonsu.blog.post.domain.Post;
 import ng.yoonsu.blog.post.dto.create.CreatePostRequestDto;
 import ng.yoonsu.blog.post.dto.get.GetPostListRequestDto;
 import ng.yoonsu.blog.post.dto.get.GetPostListResponseDto;
-import ng.yoonsu.blog.post.dto.get.GetPostListResponseDto.PostSummary;
+import ng.yoonsu.blog.post.dto.get.GetPostResponseDto;
+import ng.yoonsu.blog.post.dto.summery.PostSummary;
 import ng.yoonsu.blog.post.dto.update.UpdatePostRequestDto;
 import ng.yoonsu.blog.post.exception.PostErrorCode;
 import ng.yoonsu.blog.post.repository.PostRepository;
@@ -31,6 +32,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor
 public class PostService {
 
     private static final int POST_LIST_SIZE = 10;
@@ -61,16 +63,6 @@ public class PostService {
     private final BoardRepository boardRepository;
     private final PostRepository postRepository;
     private final AttachmentService attachmentService;
-    private final AttachmentRepository attachmentRepository;
-
-    public PostService(UserRepository userRepository, BoardRepository boardRepository, PostRepository postRepository,
-                       AttachmentService attachmentService, AttachmentRepository attachmentRepository) {
-        this.userRepository = userRepository;
-        this.boardRepository = boardRepository;
-        this.postRepository = postRepository;
-        this.attachmentService = attachmentService;
-        this.attachmentRepository = attachmentRepository;
-    }
 
     private static String sanitizeTextStyle(String value) {
         var result = new StringJoiner("; ");
@@ -109,6 +101,19 @@ public class PostService {
         return null;
     }
 
+    private Post findReadablePost(long postId, AuthenticatedUser authenticatedUser) {
+        var post = postRepository.findByIdAndDeletedAtIsNull(postId)
+                .orElseThrow(() -> new BusinessException(PostErrorCode.POST_NOT_FOUND));
+
+        if (!post.getBoard().isPublic() && (authenticatedUser == null
+                || userRepository.findByIdAndDeletedAtIsNull(authenticatedUser.userId())
+                        .filter(user -> user.getRole() == Role.ADMIN).isEmpty())) {
+            throw new BusinessException(PostErrorCode.POST_NOT_FOUND);
+        }
+
+        return post;
+    }
+
     @Transactional
     public void create(CreatePostRequestDto request, AuthenticatedUser authenticatedUser) {
         var user = userRepository.findByIdAndDeletedAtIsNull(authenticatedUser.userId())
@@ -137,6 +142,12 @@ public class PostService {
         return sanitized;
     }
 
+    @Transactional(readOnly = true)
+    public GetPostResponseDto getPost(long postId, AuthenticatedUser authenticatedUser) {
+        var post = findReadablePost(postId, authenticatedUser);
+        return new GetPostResponseDto(PostSummary.from(post));
+    }
+
     public GetPostListResponseDto getPostList(GetPostListRequestDto request) {
         long lastPostId;
         try {
@@ -150,13 +161,7 @@ public class PostService {
 
         var posts = postRepository.findByIdGreaterThanAndDeletedAtIsNullAndBoard_UrlNotAndBoard_IsPublicTrueOrderByIdAsc(
                 lastPostId, "", PageRequest.of(0, POST_LIST_SIZE));
-        var summaries = posts.map(post -> {
-            var board = post.getBoard();
-            var coverImage = post.getCoverImage();
-            return new PostSummary(
-                    post.getId(), post.getTitle(), post.getContent(), post.getCreatedAt(), board.getUrl(), board.getName(),
-                    coverImage == null ? null : coverImage.getId());
-        });
+        var summaries = posts.map(PostSummary::from);
         return new GetPostListResponseDto(summaries.getContent(), summaries.hasNext());
     }
 
